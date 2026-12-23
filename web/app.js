@@ -122,8 +122,8 @@ form.addEventListener("submit", (event) => {
   replayStream.addEventListener("tick", (message) => {
     if (stream === replayStream) renderTick(JSON.parse(message.data));
   });
-  replayStream.addEventListener("complete", () => {
-    if (stream === replayStream) finish("Replay complete");
+  replayStream.addEventListener("complete", (event) => {
+    if (stream === replayStream) finish(scenario.value === "blind" ? "Revealed · " + JSON.parse(event.data).scenario + " · " + alerts + " alerts" : "Replay complete");
   });
   replayStream.addEventListener("error", () => {
     if (stream === replayStream) finish("Replay connection failed. Try starting again.", "error");
@@ -237,6 +237,7 @@ fetch("/api/scenarios")
     for (const [value, label] of Object.entries(config.scenarios)) {
       scenario.add(new Option(label, value));
     }
+    scenario.add(new Option("Blind detection", "blind"));
     scenario.value = "recon";
     byId("progress").max = config.duration;
     scenario.disabled = false;

@@ -1,0 +1,86 @@
+{
+  "labels": [
+    "BENIGN",
+    "Bot",
+    "DDoS",
+    "PortScan"
+  ],
+  "matrix": [
+    [
+      6232,
+      17,
+      1,
+      0
+    ],
+    [
+      2,
+      295,
+      0,
+      0
+    ],
+    [
+      4,
+      0,
+      6246,
+      0
+    ],
+    [
+      5,
+      0,
+      0,
+      395
+    ]
+  ],
+  "metrics": {
+    "BENIGN": {
+      "precision": 0.9982380265897806,
+      "recall": 0.99712,
+      "f1-score": 0.9976787000720403,
+      "support": 6250.0
+    },
+    "Bot": {
+      "precision": 0.9455128205128205,
+      "recall": 0.9932659932659933,
+      "f1-score": 0.9688013136288999,
+      "support": 297.0
+    },
+    "DDoS": {
+      "precision": 0.9998399231631183,
+      "recall": 0.99936,
+      "f1-score": 0.9995999039769544,
+      "support": 6250.0
+    },
+    "PortScan": {
+      "precision": 1.0,
+      "recall": 0.9875,
+      "f1-score": 0.9937106918238994,
+      "support": 400.0
+    },
+    "accuracy": 0.9978025308782299,
+    "macro avg": {
+      "precision": 0.9858976925664298,
+      "recall": 0.9943114983164982,
+      "f1-score": 0.9899476523754485,
+      "support": 13197.0
+    },
+    "weighted avg": {
+      "precision": 0.9978634912213326,
+      "recall": 0.9978025308782299,
+      "f1-score": 0.9978184088947153,
+      "support": 13197.0
+    }
+  },
+  "train": 39589,
+  "test": 13197,
+  "features": [
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Max",
+    "Bwd Packet Length Max",
+    "Flow IAT Mean"
+  ],
+  "anomaly_rate": 0.01792
+}

@@ -11,3 +11,7 @@ Target length is about 2 minutes. Before recording, run **python app.py**, open 
 | 1:36–2:02 | Show the scenario menu, then the benchmark result. | “The prototype covers six detection categories, including traffic floods, repeated beaconing, and possible data exfiltration. Here’s our local engine benchmark against a target of one thousand flow records per second. The source repository includes the simulator, the dashboard, and tests on held-out scenarios.” |
 
 For a quick full run, record the normal replay for a few seconds before stopping it. When recording the benchmark, read the number shown in your terminal.
+
+## Optional demonstration of file analysis
+
+After completing the dataset setup, choose Blind detection and start a 4× replay. Show the revealed scenario alongside the alert evidence. Then open Analyze file and submit a small compatible CSV. Explain that this separate classifier learned four labels from the Friday captures. Expand a flagged row, show the normal medians, then open Investigations to revisit the run. Finish on Model results and mention that the test records came from the same captures as the training data.

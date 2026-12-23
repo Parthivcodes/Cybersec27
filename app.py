@@ -1,4 +1,7 @@
 import argparse
+import io
+import secrets
+from history_store import history
 import webbrowser
 from threading import Thread
 from urllib.request import urlopen
@@ -14,6 +17,11 @@ from detector import Detector, fit_models
 from fixtures import LABELS, NODES, replay
 
 STATIC = {
+    "/lab": ("index.html", "text/html; charset=utf-8"),
+    "/analyze": ("tools.html", "text/html; charset=utf-8"),
+    "/history": ("tools.html", "text/html; charset=utf-8"),
+    "/performance": ("tools.html", "text/html; charset=utf-8"),
+    "/tools.js": ("tools.js", "text/javascript; charset=utf-8"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -43,8 +51,39 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def send_json(self, value, status=200):
         self.respond(json.dumps(value).encode(), "application/json", status)
 
+    def do_POST(self):
+        if self.path != "/api/analyze":
+            return self.send_json({"error": "Unknown route"}, 404)
+        if self.headers.get("Content-Type") not in ("text/csv", "application/json"):
+            return self.send_json({"error": "Choose CSV or JSON"}, 415)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 32_000_000:
+                return self.send_json({"error": "File limit is 32 MB"}, 413)
+            import pandas as pd
+            from analysis_engine import analyze
+            body = self.rfile.read(size)
+            if self.headers["Content-Type"] == "text/csv":
+                frame = pd.read_csv(io.BytesIO(body), nrows=50001)
+            else:
+                rows = json.loads(body)
+                if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                    raise ValueError("Expected an array of flow objects")
+                frame = pd.DataFrame(rows)
+            result = analyze(frame)
+        except (ImportError, FileNotFoundError):
+            return self.send_json({"error": "Run the dataset setup in README.md first."}, 503)
+        except (ValueError, TypeError, OverflowError, RecursionError) as error:
+            return self.send_json({"error": str(error)[:300]}, 400)
+        history(dict(kind="Dataset", **result))
+        self.send_json(result)
+
     def do_GET(self):
         request = urlsplit(self.path)
+        if request.path == "/api/history":
+            return self.send_json(history())
+        if request.path == "/api/performance":
+            return self.send_json(json.loads((WEB.parent / "evaluation.json").read_text()))
         if request.path in STATIC:
             name, content_type = STATIC[request.path]
             self.respond((WEB / name).read_bytes(), content_type)
@@ -65,7 +104,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def serve_replay(self, query):
         scenario = query.get("scenario", ["recon"])[0]
         speed = query.get("speed", ["2"])[0]
-        if scenario not in EXAMPLE or speed not in {"1", "2", "4"}:
+        if scenario not in (*EXAMPLE, "blind") or speed not in {"1", "2", "4"}:
             self.send_json({"error": "Choose a supported scenario and replay speed"}, 400)
             return
         if not STREAM_SLOTS.acquire(blocking=False):
@@ -78,8 +117,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
             detector = Detector(self.server.models)
-            for second, flows in replay(scenario, DEMO_SEED, DEMO_SECONDS):
+            blind = scenario == "blind"
+            actual = secrets.choice(list(EXAMPLE)) if blind else scenario
+            seed = secrets.randbelow(1000000) + 1000 if blind else DEMO_SEED
+            observed = []
+            total = 0
+            for second, flows in replay(actual, seed, DEMO_SECONDS):
+                total += len(flows)
                 alerts = detector.update(second, flows)
+                observed.extend(alerts)
                 links = Counter((topology_node(row.source), topology_node(row.destination)) for row in flows)
                 self.send_event("tick", {
                     "second": second, "flows": len(flows), "alerts": alerts,
@@ -87,7 +133,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 })
                 if second + 1 < DEMO_SECONDS:
                     sleep(1 / int(speed))
-            self.send_event("complete", {"scenario": scenario})
+            summary = dict(kind="Blind replay" if blind else "Replay", scenario=EXAMPLE[actual],
+                           rows=total, alerts=observed, seed=seed)
+            history(summary)
+            self.send_event("complete", summary)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return
         finally:

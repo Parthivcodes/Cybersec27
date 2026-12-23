@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SentinelFlow</title><link rel="stylesheet" href="/styles.css"><script defer src="/tools.js"></script></head>
+<body><header class="site-header"><div class="shell nav">
+<a class="wordmark" href="/">SentinelFlow</a><nav><a href="/#console">Replay</a><a href="/analyze">Analyze file</a><a href="/history">Investigations</a><a href="/performance">Model results</a></nav>
+</div></header><main class="shell pipeline" id="report">
+<p class="eyebrow">SENTINELFLOW / CIC-IDS2017</p><h2 id="title"></h2>
+<form hidden id="upload"><p>Upload up to 50,000 flows or 32 MB. CSV headers and JSON object keys must include these fields.</p>
+<p id="fields"></p><input required type="file" accept=".csv,.json"><button>Analyze flows</button></form>
+<p role="status" id="status"></p><div id="results"></div>
+<button hidden id="print">Print / save PDF</button></main></body></html>

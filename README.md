@@ -4,7 +4,7 @@ SentinelFlow is a passive network detection prototype for Hackathrone MSU 26–2
 
 ## Start the demo
 
-Use Python 3.10 or newer. SentinelFlow uses the Python standard library and has no package-install step, external feed, cloud service, or API key.
+Use Python 3.10 or newer. The simulation uses standard Python. The file analyzer requires the setup below.
 
     python app.py
 
@@ -50,3 +50,23 @@ The benchmark targets **1,000 flow records per second**. It measures fixture ing
 | web/ | Scrollable dashboard and interactive 3D topology |
 | tests/ | Held-out detector and HTTP checks |
 | WALKTHROUGH.md | Recording script and cues |
+
+
+## CIC-IDS2017 file analysis
+
+Run from the project directory with Python 3.12. Keep the generated data directory local.
+
+    python -m pip install -r requirements.txt
+    python download.py
+    python analysis_engine.py
+    python app.py --open
+
+The downloader retrieves three Friday CSVs (about 212 MB) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
+
+Choose Analyze file. Supply a CSV or JSON array of objects with the eight numeric CICFlowMeter fields shown on screen. Keep original units including microseconds for duration and inter-arrival time. The limit is 32 MB and 50,000 records. Labels are ignored at inference. Invalid numeric rows are skipped. Only load locally trained model files.
+
+The offline analyzer uses a 64-tree Random Forest with balanced class weights for BENIGN, Bot, DDoS and PortScan. Isolation Forest estimates unusual behavior against benign training rows at 2% contamination. Outliers can be benign. The six live scenario detectors use the separate streaming models described above.
+
+Training removes repeated feature vectors and conflicting labels, samples up to 25,000 flows per class, and holds out 25% by stratified random split with seed 27. Related sessions may span both splits. Results in evaluation.json describe the same Friday captures. The performance page reports classifier metrics and the benign outlier rate separately.
+
+Blind detection selects a hidden scenario and seed and reveals the scenario after completion. Investigations stores the latest 100 completed run summaries in local SQLite, including up to 30 flagged examples per upload. Open details before printing to PDF. Run on localhost for single-user use.

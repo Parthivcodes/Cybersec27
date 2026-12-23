@@ -102,3 +102,16 @@ footer { border-top: 1px solid var(--edge); color: var(--muted); padding-block: 
   #topology { height: 300px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+#report {max-width:940px;min-height:95vh;line-height:1.6}
+#report p {color:var(--muted);margin:16px 0}
+#report h2 {font-size:clamp(26px,4vw,44px)}
+#report details,#report form {padding:18px;border:1px solid var(--edge);background:var(--panel);border-radius:12px;margin:12px 0}
+#report summary {cursor:pointer;color:var(--mint)}
+#report input {max-width:100%;margin:12px 0}
+#report button {background:var(--mint);color:#091525;line-height:1}
+#report table {width:100%;border-collapse:collapse;font-size:clamp(11px,2vw,16px)}
+#report th,#report td {text-align:center;padding:12px 2px;border:1px solid var(--edge)}
+.correct {background:#17403f;color:var(--mint)}
+#report .pipeline-grid {margin-bottom:32px}
+@media(max-width:800px){.nav{flex-wrap:wrap;gap:10px;padding:12px 0}.nav nav{display:flex;flex-wrap:wrap;gap:12px;font-size:12px}}
+@media print{header,#report form,#report button{display:none}body,#report *{color:black!important;background:white!important}}
