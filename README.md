@@ -61,7 +61,7 @@ Run from the project directory with Python 3.12. Keep the generated data directo
     python analysis_engine.py
     python app.py --open
 
-The downloader retrieves three Friday CSVs (about 212 MB) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
+The downloader retrieves three Friday CSVs and one Monday validation CSV (about 389 MB total) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
 
 Choose Analyze file. Supply a CSV or JSON array of objects with the eight numeric CICFlowMeter fields shown on screen. Keep original units including microseconds for duration and inter-arrival time. The limit is 32 MB and 50,000 records. Labels are ignored at inference. Invalid numeric rows are skipped. Only load locally trained model files.
 
@@ -70,3 +70,14 @@ The offline analyzer uses a 64-tree Random Forest with balanced class weights fo
 Training removes repeated feature vectors and conflicting labels, samples up to 25,000 flows per class, and holds out 25% by stratified random split with seed 27. Related sessions may span both splits. Results in evaluation.json describe the same Friday captures. The performance page reports classifier metrics and the benign outlier rate separately.
 
 Blind detection selects a hidden scenario and seed and reveals the scenario after completion. Investigations stores the latest 100 completed run summaries in local SQLite, including up to 30 flagged examples per upload. Open details before printing to PDF. Run on localhost for single-user use.
+
+
+### Backend integration
+
+GET /api/model returns readiness and the active training generation. GET /api/performance returns the exported evaluation including the Monday background check. A fresh clone needs the training step to enable inference.
+
+GET /api/replay?scenario=cic2017&seed=123&speed=4 runs the trained models on 960 held-out Friday records, balanced across four labels and shuffled. Each tick represents 30 flows at a synthetic cadence. The CSV lacks device identity and original timestamps, so these ticks have empty links. Outlier-only alerts have null classifier confidence. The completion event gives correct predictions, total rows, total alert count and the first 30 alerts. This replay is a demonstration subset of the existing holdout.
+
+Simulated replay accepts seed (unsigned 32-bit), duration (24–120 seconds) and background (1–100 flows per second). Blind runs can be reproduced with the same seed and settings. Detection scores are tuned for the default background volume.
+
+Monday validation excludes feature vectors present in Friday training. All remaining Monday labels are benign, so this check measures false alarms only. Outliers are review candidates. The two captures belong to the same research environment.

@@ -1,6 +1,7 @@
 from pathlib import Path
 import json
 from uuid import uuid4
+from functools import lru_cache
 import numpy as np
 import pandas as pd
 import joblib
@@ -15,7 +16,9 @@ MODEL = Path(__file__).with_name("data") / "model.joblib"
 
 
 def clean(frame):
-    frame.columns = frame.columns.str.strip()
+    frame = frame.rename(columns=lambda name: str(name).strip())
+    if frame.columns.has_duplicates:
+        raise ValueError("Duplicate columns after trimming whitespace")
     missing = set(FEATURES) - set(frame)
     if missing:
         raise ValueError("Missing columns: " + ", ".join(sorted(missing)))
@@ -24,10 +27,48 @@ def clean(frame):
     return values.loc[valid]
 
 
+def validate_background(path, training, forest, isolation):
+    known = pd.MultiIndex.from_frame(training)
+    rows = matches = classified = outliers = flagged = 0
+    for chunk in pd.read_csv(path, encoding="latin1", chunksize=25000,
+                             usecols=lambda c: c.strip() in FEATURES + ["Label"]):
+        chunk.columns = chunk.columns.str.strip()
+        if not chunk.Label.str.strip().eq("BENIGN").all():
+            raise ValueError("Monday validation expects only benign flows")
+        values = clean(chunk)
+        overlap = pd.MultiIndex.from_frame(values).isin(known)
+        matches += int(overlap.sum())
+        values = values.loc[~overlap]
+        if values.empty:
+            continue
+        positive = forest.predict(values) != "BENIGN"
+        unusual = isolation.predict(values) == -1
+        rows += len(values)
+        classified += int(positive.sum())
+        outliers += int(unusual.sum())
+        flagged += int((positive | unusual).sum())
+    if not rows:
+        raise ValueError("No new Monday rows")
+    return dict(rows=rows, excluded_overlap=matches, classifier_false_positives=classified,
+                outliers=outliers, flagged=flagged, false_positive_rate=classified / rows,
+                review_rate=flagged / rows)
+
+
+@lru_cache(maxsize=1)
+def load_generation(modified_ns, size):
+    return joblib.load(MODEL)
+
+
+def active_model():
+    stat = MODEL.stat()
+    return load_generation(stat.st_mtime_ns, stat.st_size)
+
+
 def train():
     parts = []
     for path in sorted(MODEL.parent.glob("Friday*.csv")):
         raw = pd.read_csv(path, encoding="latin1", usecols=lambda c: c.strip() in FEATURES + ["Label"])
+        raw.columns = raw.columns.str.strip()
         data = clean(raw)
         data["Label"] = raw.loc[data.index, "Label"].str.strip()
         parts.append(data)
@@ -51,18 +92,31 @@ def train():
     report = dict(labels=forest.classes_.tolist(), matrix=matrix.tolist(), metrics=metrics,
                   train=len(x), test=len(test), features=FEATURES,
                   anomaly_rate=float((isolation.predict(test[truth == "BENIGN"]) == -1).mean()))
+    report["validation"] = "Friday stratified holdout, seed 27"
+    report["generation"] = uuid4().hex
+    monday = MODEL.parent / "Monday-WorkingHours.pcap_ISCX.csv"
+    if monday.exists():
+        report["monday"] = validate_background(monday, x, forest, isolation)
+    # Keep a small balanced replay sample separate from model training.
+    replay_rows = test.assign(Label=truth).groupby("Label").sample(n=240, random_state=27)
+    replay_rows = replay_rows.sample(frac=1, random_state=27).reset_index(drop=True)
     temp = MODEL.with_suffix("." + uuid4().hex + ".tmp")
-    joblib.dump((forest, isolation, baseline.median()), temp)
+    joblib.dump((forest, isolation, baseline.median(), report, replay_rows), temp)
     temp.replace(MODEL)
-    Path("evaluation.json").write_text(json.dumps(report, indent=2))
+    export = MODEL.parent.parent / "evaluation.json"
+    temporary_report = temp.with_suffix(".json")
+    temporary_report.write_text(json.dumps(report, indent=2))
+    temporary_report.replace(export)
+    print(report.get("monday"))
     print(report["labels"], report["matrix"], metrics["accuracy"])
 
 
-def analyze(frame):
-    values = clean(frame)
+def analyze(frame, bundle=None):
+    bundle = active_model() if bundle is None else bundle
+    values = clean(frame.reset_index(drop=True))
     if values.empty or len(frame) > 50000:
         raise ValueError("Supply 1–50,000 rows with valid numeric flow features.")
-    forest, isolation, reference = joblib.load(MODEL)
+    forest, isolation, reference = bundle[:3]
     probabilities = forest.predict_proba(values)
     labels = forest.classes_[probabilities.argmax(axis=1)]
     unusual = isolation.predict(values) == -1
@@ -76,12 +130,33 @@ def analyze(frame):
         examples.append(dict(row=int(row.name)+1, label=str(labels[index]),
                              score=float(probabilities[index].max()), unusual=bool(unusual[index]),
                              evidence=evidence))
-    return dict(rows=len(values), skipped=len(frame)-len(values), flagged=len(flagged),
+    return dict(generation=bundle[3]["generation"] if len(bundle)>3 else "legacy", rows=len(values), skipped=len(frame)-len(values), flagged=len(flagged),
                 counts=pd.Series(labels).value_counts().to_dict(), anomalies=int(unusual.sum()),
                 examples=examples)
 
 
+def dataset_ticks(bundle, seed):
+    # Labels are available only for post-prediction evaluation.
+    rows = bundle[4].sample(frac=1, random_state=seed)
+    for second, start in enumerate(range(0, len(rows), 30)):
+        chunk = rows.iloc[start:start + 30]
+        result = analyze(chunk[FEATURES], bundle)
+        alerts = []
+        for item in result["examples"]:
+            index = item["row"] - 1
+            name = item["label"]
+            anomaly_only = name == "BENIGN"
+            alerts.append(dict(timestamp=second, flow_id=f"CIC-{chunk.index[index]}",
+                               entity="CIC-IDS2017", label="Baseline outlier" if anomaly_only else name,
+                               threat_class="outlier" if anomaly_only else name.lower(),
+                               severity="review" if anomaly_only else "high",
+                               confidence=None if anomaly_only else item["score"],
+                               evidence=item["evidence"]))
+        guesses = {item["row"] - 1: item["label"] for item in result["examples"]}
+        correct = sum(guesses.get(i, "BENIGN") == label for i, label in enumerate(chunk.Label))
+        yield dict(second=second, flows=len(chunk), alerts=alerts, links=[],
+                   counts=result["counts"], correct=correct)
+
+
 if __name__ == "__main__":
     train()
-
-

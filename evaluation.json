@@ -82,5 +82,16 @@
     "Bwd Packet Length Max",
     "Flow IAT Mean"
   ],
-  "anomaly_rate": 0.01792
+  "anomaly_rate": 0.01792,
+  "validation": "Friday stratified holdout, seed 27",
+  "generation": "562d1c1acd6d4f45b36e9064cc3598ad",
+  "monday": {
+    "rows": 521116,
+    "excluded_overlap": 8787,
+    "classifier_false_positives": 860,
+    "outliers": 6561,
+    "flagged": 7420,
+    "false_positive_rate": 0.0016503043468248913,
+    "review_rate": 0.014238672387721736
+  }
 }
