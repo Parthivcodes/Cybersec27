@@ -261,7 +261,7 @@ def main():
     try:
         listener = ThreadingHTTPServer((args.host, args.port), DashboardHandler)
     except OSError as error:
-        if not args.open or error.errno not in (48, 98, 10048):
+        if not args.open or (error.errno not in (48, 98, 10048) and getattr(error, 'winerror', None) != 10013):
             raise
         print("Port in use. Opening this version on a free local port.", flush=True)
         listener = ThreadingHTTPServer((args.host, 0), DashboardHandler)
