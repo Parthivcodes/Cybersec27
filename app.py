@@ -1,7 +1,7 @@
 import argparse
 import io
 import secrets
-from history_store import history
+from history_store import analytics, history
 import webbrowser
 from threading import Thread
 from urllib.request import urlopen
@@ -40,8 +40,10 @@ def topology_node(entity):
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
-    def respond(self, content, content_type, status=200):
+    def respond(self, content, content_type, status=200, filename=None):
         self.send_response(status)
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(content)))
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -81,7 +83,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": "Run the dataset setup in README.md first."}, 503)
         except (ValueError, TypeError, OverflowError, RecursionError) as error:
             return self.send_json({"error": str(error)[:300]}, 400)
-        history(dict(kind="Dataset", **result))
+        result["run_id"] = history(dict(kind="Dataset", **result))
         self.send_json(result)
 
     def do_GET(self):
@@ -94,6 +96,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return self.send_json(dict(ready=False))
             return self.send_json(dict(ready=True, replay=len(bundle) > 4,
                                        generation=bundle[3]["generation"] if len(bundle)>3 else "legacy"))
+        if request.path == "/api/analytics":
+            return self.send_json(analytics())
+        if request.path.startswith("/api/history/"):
+            identifier = request.path.removeprefix("/api/history/")
+            if not identifier.isascii() or not identifier.isdigit() or len(identifier) > 18:
+                return self.send_json({"error": "Invalid investigation ID"}, 400)
+            run = history(run_id=int(identifier))
+            if run is None:
+                return self.send_json({"error": "Investigation unavailable"}, 404)
+            if parse_qs(request.query).get("download") == ["1"]:
+                payload = json.dumps(run, indent=2).encode()
+                return self.respond(payload, "application/json", filename=f"investigation-{identifier}.json")
+            return self.send_json(run)
         if request.path == "/api/history":
             return self.send_json(history())
         if request.path == "/api/performance":
@@ -158,7 +173,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         sleep(1 / int(speed))
                 summary["alert_count"] = len(summary["alerts"])
                 summary["alerts"] = summary["alerts"][:30]
-                history(summary)
+                summary["run_id"] = history(summary)
                 self.send_event("complete", summary)
                 return
             detector = Detector(self.server.models)
@@ -179,7 +194,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     sleep(1 / int(speed))
             summary = dict(kind="Blind replay" if blind else "Replay", scenario=EXAMPLE[actual],
                            rows=total, alerts=observed, seed=seed, duration=duration, background=volume)
-            history(summary)
+            summary["run_id"] = history(summary)
             self.send_event("complete", summary)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return

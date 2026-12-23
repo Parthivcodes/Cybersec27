@@ -29,7 +29,7 @@ class ModelTests(unittest.TestCase):
 
     def test_uploads_ignore_label_and_match(self):
         frame = self.bundle[4].iloc[:100].copy()
-        with patch("app.history"):
+        with patch("app.history", return_value=1):
             csv = frame.to_csv(index=False).encode()
             frame["Label"] = "other"
             records = frame.to_json(orient="records", double_precision=15).encode()
@@ -43,7 +43,7 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(results[0]["rows"], 100)
 
     def test_replay(self):
-        with patch("app.sleep"), patch("app.history") as save:
+        with patch("app.sleep"), patch("app.history", return_value=1) as save:
             with urlopen(self.base + "/api/replay?scenario=cic2017&seed=123", timeout=30) as response:
                 events = [json.loads(line[6:]) for line in response if line.startswith(b"data: ")]
             summary = events.pop()
