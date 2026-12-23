@@ -17,17 +17,17 @@ export function charts(duration, names, onInspect, onSelect) {
       const tick = frames[i];
       item.disabled = running || !tick;
       item.title = tick
-        ? "t+" + i + "s · " + tick.flows + " flows" + (tick.alerts.length ? " · Alert" : "")
+        ? tick.mark + " · " + tick.flows + " flows" + (tick.alert_count ? " · Alert" : "")
         : "No data";
       item.setAttribute("aria-label", item.title);
-      item.classList.toggle("danger", !!tick?.alerts.length);
+      item.classList.toggle("danger", !!tick?.alert_count);
       item.classList.toggle("at", second === i);
       item.firstChild.style.height = tick ? (tick.flows / max) * 100 + "%" : "2px";
     });
     const totals = new Map();
     for (const [id, , n] of frames[second]?.links || []) totals.set(id, (totals.get(id) || 0) + n);
     const sorted = [...totals].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    document.querySelector("#frame-time").textContent = second < 0 ? "Awaiting traffic" : "t+" + second + "s";
+    document.querySelector("#frame-time").textContent = second < 0 ? "Awaiting traffic" : frames[second].mark;
     sources.replaceChildren();
     if (!sorted.length) sources.textContent = "Start a replay to see source activity.";
     for (const [id, n] of sorted) {

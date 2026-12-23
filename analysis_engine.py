@@ -166,7 +166,7 @@ def score_contributions(forest, values, classes):
     return baseline / len(forest.estimators_), contributions / len(forest.estimators_)
 
 
-def analyze(frame, bundle=None):
+def analyze(frame, bundle=None, snapshot=None):
     bundle = active_model() if bundle is None else bundle
     values = clean(frame.reset_index(drop=True))
     if values.empty or len(frame) > 50000:
@@ -197,6 +197,8 @@ def analyze(frame, bundle=None):
                              row=int(row.name)+1, label=str(labels[index]),
                              score=float(probabilities[index].max()), unusual=bool(unusual[index]),
                              evidence=evidence))
+    if snapshot is not None:
+        snapshot.predictions(frame, values, labels, unusual, probabilities.max(axis=1), examples)
     return dict(generation=bundle[3]["generation"] if len(bundle)>3 else "legacy", rows=len(values), skipped=len(frame)-len(values), flagged=len(flagged),
                 counts=pd.Series(labels).value_counts().to_dict(), anomalies=int(unusual.sum()),
                 examples=examples)

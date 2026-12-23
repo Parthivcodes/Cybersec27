@@ -15,7 +15,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import BoundedSemaphore
 from time import sleep
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlsplit, unquote
+from upload_replay import Snapshot, ENDPOINTS, playback
 
 from detector import Detector, fit_models
 from fixtures import LABELS, NODES, replay
@@ -88,6 +89,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             body = self.rfile.read(size)
             if len(body) != size:
                 raise ValueError("Incomplete request")
+            snapshot = Snapshot()
+            filename = unquote(self.headers.get("X-File-Name", "Uploaded flows"))
+            filename = "".join(c for c in filename if c.isprintable())[:120]
             is_csv = self.headers.get_content_type() == "text/csv"
             if is_csv:
                 reader = csv.DictReader(io.TextIOWrapper(io.BytesIO(body), encoding="utf-8-sig", newline=""))
@@ -106,26 +110,30 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     raise ValueError("Maximum 50,000 rows")
                 fields = rows[0] if rows else {}
             if "second" in fields:
-                result = inspect_metadata(rows, self.server.models)
-                result["run_id"] = history(result)
+                result = inspect_metadata(rows, self.server.models, snapshot)
+                result["upload"] = filename
+                result["run_id"] = history(result, snapshot=snapshot.build(filename))
                 return self.send_json(result)
             import pandas as pd
             from analysis_engine import FEATURES, analyze
             if is_csv:
-                frame = pd.read_csv(io.BytesIO(body), nrows=50001, usecols=lambda k: k.strip() in FEATURES)
+                frame = pd.read_csv(io.BytesIO(body), nrows=50001, usecols=lambda k: k.strip() in (*FEATURES, *ENDPOINTS))
             else:
-                frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in FEATURES}
+                frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in (*FEATURES, *ENDPOINTS)}
                                       for row in rows])
-            result = analyze(frame)
+            result = analyze(frame, snapshot=snapshot)
         except (ImportError, FileNotFoundError):
             return self.send_json({"error": "Run the dataset setup in README.md first."}, 503)
         except (csv.Error, ValueError, TypeError, OverflowError, RecursionError) as error:
             return self.send_json({"error": str(error)[:300]}, 400)
-        result["run_id"] = history(dict(kind="Dataset", **result))
+        result["upload"] = filename
+        result["run_id"] = history(dict(kind="Dataset", **result), snapshot=snapshot.build(filename))
         self.send_json(result)
 
     def do_GET(self):
         request = urlsplit(self.path)
+        if request.path == "/api/uploads":
+            return self.send_json(history(replay=True))
         if request.path == "/api/metadata-sample":
             return self.respond(json.dumps(sample()).encode(), "application/json", filename="simulated-flows.json")
         if request.path == "/api/model":
@@ -176,7 +184,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         scenario = query.get("scenario", ["recon"])[0]
         speed = query.get("speed", ["2"])[0]
         try:
-            seed = int(query.get("seed", [secrets.randbelow(1000000) if scenario == "blind" else DEMO_SEED])[0])
+            seed = int(query.get("seed", [secrets.randbelow(2**32)])[0])
             duration = int(query.get("duration", [DEMO_SECONDS])[0])
             devices = int(query.get("devices", [8])[0])
             volume = int(query.get("background", [14])[0])
@@ -184,13 +192,24 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self.send_json({"error": "Invalid replay settings"}, 400)
-        if scenario not in (*EXAMPLE, "mixed", "blind", "cic2017") or speed not in {"1", "2", "4"}:
+        if scenario not in (*EXAMPLE, "upload", "mixed", "blind", "cic2017") or speed not in {"1", "2", "4"}:
             self.send_json({"error": "Choose a supported scenario and replay speed"}, 400)
             return
         if not STREAM_SLOTS.acquire(blocking=False):
             self.send_json({"error": "Replay capacity reached. Try again shortly."}, 503)
             return
         try:
+            if scenario == "upload":
+                identifier = query.get("run", [""])[0]
+                if not identifier.isascii() or not identifier.isdigit() or len(identifier) > 18:
+                    return self.send_json({"error": "Choose an uploaded file"}, 400)
+                saved = history(run_id=int(identifier), replay=True)
+                if saved is None:
+                    return self.send_json({"error": "File expired. Analyze the file again."}, 404)
+                info, buckets = saved
+                activity = query.get("activity", ["all"])[0]
+                if activity != "all" and activity not in info["activities"]:
+                    return self.send_json({"error": "Activity absent from upload"}, 400)
             if scenario == "cic2017":
                 try:
                     from analysis_engine import active_model, dataset_ticks
@@ -204,6 +223,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache, no-transform")
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
+            if scenario == "upload":
+                total = flagged = shown = 0
+                for tick in playback(buckets, activity):
+                    self.send_event("tick", tick)
+                    total += tick["flows"]
+                    flagged += tick["alert_count"]
+                    shown += len(tick["alerts"])
+                    if tick["second"] + 1 < len(buckets):
+                        sleep(1 / int(speed))
+                self.send_event("complete", dict(rows=total, alert_count=flagged, shown=shown,
+                                                 run_id=int(identifier), activity=activity))
+                return
             if scenario == "cic2017":
                 summary = dict(kind="Dataset replay", scenario="Friday holdout", rows=0, correct=0,
                                alerts=[], seed=seed, generation=bundle[3]["generation"])

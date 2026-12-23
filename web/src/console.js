@@ -11,8 +11,13 @@ const byId = (id) => document.getElementById(id);
 const form = byId("replay-controls");
 const scenario = byId("scenario");
 const devices = byId("devices");
+const source = byId("file-source");
+const uploads = new Map();
+let upload = null;
 let activeCount = 8;
-const visibleNode = (id) => !id.startsWith("workstation-") || Number(id.slice(12)) <= activeCount;
+let demoNodes;
+const noEndpoints = () => upload ? !Object.keys(upload.nodes).length : scenario.value === "cic2017";
+const visibleNode = (id) => upload ? Object.hasOwn(upload.nodes, id) : !id.startsWith("workstation-") || Number(id.slice(12)) <= activeCount;
 const speed = byId("speed");
 const play = byId("play");
 const canvas = byId("topology");
@@ -55,8 +60,9 @@ function setRunning(running) {
   play.append(glyph, running ? " Stop replay" : " Start replay");
   document.body.classList.toggle("running", running);
   document.querySelectorAll(".speeds button").forEach((b) => (b.disabled = running));
+  source.disabled = running;
   scenario.disabled = running;
-  devices.disabled = running || scenario.value === "cic2017";
+  devices.disabled = running || !!upload || scenario.value === "cic2017";
   speed.disabled = running;
 }
 
@@ -76,16 +82,17 @@ function finish(message, state) {
 function addAlert(alert) {
   const entry = document.createElement("details");
   entry.className = "alert";
-  entry.open = scenario.value !== "cic2017";
+  entry.open = upload ? !alertList.children.length : scenario.value !== "cic2017";
   const title = document.createElement("summary");
   title.textContent = alert.label;
   const entity = document.createElement("div");
   entity.className = "entity";
-  entity.textContent = config.nodes[alert.entity] ?? alert.entity;
+  const node = upload ? alert.node : alert.entity;
+  entity.textContent = upload ? alert.entity : config.nodes[node] ?? node;
   const metadata = document.createElement("div");
   metadata.className = "details";
 
-  for (const value of [alert.severity + " severity", "t+" + alert.timestamp + "s", alert.flow_id]) {
+  for (const value of [alert.severity + " severity", upload ? (upload.metadata ? "t+" + alert.recorded + "s" : "Batch " + (alert.timestamp + 1)) : "t+" + alert.timestamp + "s", alert.flow_id]) {
     const badge = document.createElement("span");
     badge.textContent = value;
     metadata.append(badge);
@@ -108,38 +115,58 @@ function addAlert(alert) {
   inspect.textContent = "Inspect node ↗";
   inspect.onclick = () => {
     if (!stream) inspectTime(alert.timestamp);
-    selectNode(alert.entity);
+    selectNode(node);
     canvas.scrollIntoView({ block: "center" });
   };
-  if (config.nodes[alert.entity]) entry.append(inspect);
+  if (node && Object.hasOwn(config.nodes, node)) entry.append(inspect);
   alertList.prepend(entry);
-  if (!paused && scenario.value !== "cic2017") animate(entry, { opacity: [0, 1], y: [20, 0] }, { duration: 0.5 });
+  if (!upload && !paused && scenario.value !== "cic2017") animate(entry, { opacity: [0, 1], y: [20, 0] }, { duration: 0.5 });
 }
 
-function renderTick({ second, flows, alerts: newAlerts, links: latestLinks }) {
-  if (second >= 0) frames.push({ dataset: scenario.value === "cic2017", links: latestLinks, flows, alerts: newAlerts });
+function showFrame(tick) {
+  if (!noEndpoints()) return;
+  byId("sources").textContent = "No endpoint pairs in this dataset.";
+  const panel = byId("distribution");
+  panel.replaceChildren();
+  const caption = document.createElement("p");
+  caption.textContent = tick ? tick.mark + " · " + tick.flows + " flows" : "Start replay to see predictions by batch.";
+  panel.append(caption);
+  for (const [label, count] of Object.entries(tick?.counts || {})) {
+    const row = document.createElement("label");
+    row.textContent = label + " · " + count.toLocaleString();
+    const bar = document.createElement("progress");
+    bar.max = Math.max(1, tick.flows);
+    bar.value = count;
+    row.append(bar);
+    panel.append(row);
+  }
+}
+
+function renderTick({ second, flows, alerts: newAlerts, links: latestLinks, counts, first, last, alert_count = newAlerts.length }) {
+  const mark = upload ? (upload.metadata ? "t+" + first + (last === first ? "" : "–" + last) + "s" : "Rows " + first + "–" + last) : "t+" + second + "s";
+  if (second >= 0) frames.push({ mark, counts, links: latestLinks, flows, alerts: newAlerts, alert_count });
   else {
     frames = [];
     byId("timeline").hidden = true;
   }
   refresh(frames, second, true);
-  if (scenario.value === "cic2017") byId("sources").textContent = "No source IDs in this dataset.";
+  showFrame(frames[second]);
   records += flows;
-  alerts += newAlerts.length;
+  alerts += alert_count;
   links = latestLinks;
-  byId("metric-time").textContent = "00:" + String(second + 1).padStart(2, "0");
+  byId("metric-time").textContent = upload ? (second + 1) + "/" + upload.duration : "00:" + String(second + 1).padStart(2, "0");
   byId("metric-flows").textContent = records.toLocaleString();
   byId("metric-rate").textContent = flows.toLocaleString();
   byId("metric-alerts").textContent = alerts.toLocaleString();
   byId("progress").value = second + 1;
   byId("metric-alerts").classList.toggle("hot", alerts > 0);
   for (const alert of newAlerts) {
-    highlighted.add(alert.entity);
+    highlighted.add(upload ? alert.node : alert.entity);
     addAlert(alert);
   }
   byId("empty").hidden = alerts > 0;
   byId("empty").querySelector("h3").textContent = "Monitoring traffic";
-  byId("empty").querySelector("p").textContent = "Watching for six threat signatures in the replay.";
+  byId("empty").querySelector("p").textContent = upload ? "Showing evidence from this upload." : "Monitoring the selected replay.";
   if (second < 0) {
     rates = [];
     selectNode("");
@@ -147,7 +174,7 @@ function renderTick({ second, flows, alerts: newAlerts, links: latestLinks }) {
   const peak = Math.max(1, ...rates);
   byId("trend").firstElementChild.setAttribute(
     "points",
-    rates.map((v, i) => [(i * 125) / (config.duration - 1), 38 - (36 * v) / peak].join(",")).join(" "),
+    rates.map((v, i) => [(i * 125) / Math.max(1, (upload?.duration ?? config.duration) - 1), 38 - (36 * v) / peak].join(",")).join(" "),
   );
   updateNode();
 }
@@ -169,17 +196,29 @@ form.addEventListener("submit", (event) => {
   setRunning(true);
   setStatus("Connecting to replay");
   const params = new URLSearchParams({ scenario: scenario.value, speed: speed.value, devices: devices.value });
+  if (upload) {
+    params.set("scenario", "upload");
+    params.set("run", upload.id);
+    params.set("activity", scenario.value);
+    params.delete("devices");
+  }
   const replayStream = new EventSource("/api/replay?" + params);
   stream = replayStream;
   replayStream.addEventListener("open", () => {
-    if (stream === replayStream) setStatus(scenario.value === "cic2017"
-      ? "Friday holdout · simulated clock · topology illustrative" : "Replay streaming");
+    if (stream === replayStream) setStatus(upload ? "Replaying " + upload.name : scenario.value === "cic2017"
+      ? "Friday holdout · simulated clock · no device IDs" : "Replay streaming");
   });
   replayStream.addEventListener("tick", (message) => {
     if (stream === replayStream) renderTick(JSON.parse(message.data));
   });
   replayStream.addEventListener("complete", (event) => {
     if (stream !== replayStream) return;
+    if (upload) {
+      const { rows, alert_count, shown } = JSON.parse(event.data);
+      finish(rows.toLocaleString() + " flows · " + alert_count + (alert_count === 1 ? " alert" : " alerts") +
+        (shown < alert_count ? " · " + shown + " examples shown" : ""));
+      return;
+    }
     if (scenario.value === "cic2017") {
       const summary = JSON.parse(event.data);
       finish(summary.correct + "/" + summary.rows + " classified correctly · device IDs unavailable");
@@ -203,11 +242,11 @@ function inspectTime(second) {
   const tick = frames[second];
   if (!tick) return;
   refresh(frames, second, false);
-  if (tick.dataset) byId("sources").textContent = "No source IDs in this dataset.";
+  showFrame(tick);
   links = tick.links;
   byId("seek").value = second;
-  byId("instant").textContent = "t+" + second + "s · " + tick.flows + " flows";
-  highlighted = new Set(frames.slice(0, second + 1).flatMap((frame) => frame.alerts.map((a) => a.entity)));
+  byId("instant").textContent = tick.mark + " · " + tick.flows + " flows";
+  highlighted = new Set(frames.slice(0, second + 1).flatMap((frame) => frame.alerts.map((a) => upload ? a.node : a.entity)));
   updateNode();
 }
 byId("seek").oninput = (e) => inspectTime(Number(e.target.value));
@@ -351,7 +390,7 @@ function topology(surface, preview) {
         w,
         h,
         dpr,
-        { pitch, yaw: angle, zoom, links, selected, highlighted, hover },
+        { pitch, yaw: angle, zoom, links, selected, highlighted, hover, upload },
         paused ? 0 : t,
       );
       return;
@@ -400,6 +439,7 @@ function topology(surface, preview) {
       .sort((a, b) => a.depth - b.depth);
     const nodes = new Map(points.map((n) => [n.id, n]));
     for (const n of points) {
+      if (upload) break;
       const g = nodes.get("gateway");
       ctx.beginPath();
       ctx.moveTo(n.x, n.y);
@@ -450,9 +490,9 @@ function topology(surface, preview) {
       }
       if (!hot && !focus && (preview || (w < 490 && device))) continue;
       const label =
-        device && !focus
+        !upload && device && !focus
           ? "WS " + id.split("-")[1]
-          : config.nodes[id].replace("Other internal services", "Internal services");
+          : upload ? config.nodes[id].slice(0, 24) : config.nodes[id].replace("Other internal services", "Internal services");
       labels.push({ x, y, label, color, priority: focus ? 2 : hot ? 1 : 0 });
     }
     ctx.font = "600 11px Manrope, sans-serif";
@@ -570,18 +610,77 @@ fetch("/api/scenarios")
     if (!r.ok) throw Error();
     return r.json();
   })
-  .then((data) => {
+  .then(async (data) => {
     config = data;
     if (home) return landing();
-    for (const [key, name] of Object.entries(config.scenarios)) scenario.add(new Option(name, key));
-    for (const [key, name] of Object.entries(config.nodes)) byId("node").add(new Option(name, key));
-    scenario.add(new Option("Combined anomalies", "mixed"));
-    scenario.addEventListener("change", () => { devices.disabled = scenario.value === "cic2017"; });
-    scenario.add(new Option("Blind detection", "blind"));
-    scenario.value = "recon";
-    fetch("/api/model").then(response => response.json()).then(model => {
-      if (model.replay) scenario.add(new Option("CIC-IDS2017 holdout", "cic2017"));
-    }).catch(() => setStatus("Model unavailable · simulation ready"));
+    demoNodes = { ...config.nodes };
+    const query = new URLSearchParams(location.search);
+    const files = await fetch("/api/uploads", { cache: "no-store" }).then(r => {
+      if (!r.ok) throw Error("Upload replay unavailable. Restart SentinelFlow.");
+      return r.json();
+    });
+    for (const file of files) {
+      uploads.set(String(file.id), file);
+      source.add(new Option("#" + file.id + " · " + file.name, file.id));
+    }
+    source.add(new Option("Simulation · generated traffic", "demo"));
+    const model = await fetch("/api/model").then(r => r.json()).catch(() => ({}));
+    if (model.replay) source.add(new Option("CIC-IDS2017 · Friday holdout", "holdout"));
+    if (query.has("upload") && !uploads.has(query.get("upload"))) throw Error("Upload expired. Analyze the file again.");
+    source.value = query.get("upload") ?? (files.length ? String(files[0].id) : model.replay ? "holdout" : "demo");
+    if (query.has("demo") && !files.length) source.value = "demo";
+    source.onchange = (event) => {
+      if (event) {
+        const url = new URL(location.href);
+        url.searchParams.delete("demo");
+        url.searchParams.delete("upload");
+        if (uploads.has(source.value)) url.searchParams.set("upload", source.value);
+        history.replaceState(null, "", url);
+      }
+      upload = uploads.get(source.value) ?? null;
+      scenario.replaceChildren();
+      if (upload) {
+        scenario.add(new Option(upload.metadata ? "All activity" : "All predictions", "all"));
+        for (const [key, name] of Object.entries(upload.activities)) scenario.add(new Option(name, key));
+      } else if (source.value === "holdout") {
+        scenario.add(new Option("All predictions", "cic2017"));
+      } else {
+        for (const [key, name] of Object.entries(config.scenarios)) scenario.add(new Option(name, key));
+        scenario.add(new Option("Combined anomalies", "mixed"));
+        scenario.add(new Option("Blind detection", "blind"));
+        scenario.value = "recon";
+      }
+      for (const key of Object.keys(config.nodes)) delete config.nodes[key];
+      Object.assign(config.nodes, upload?.nodes ?? demoNodes);
+      byId("node").replaceChildren(new Option("Inspect a node", ""));
+      for (const [key, name] of Object.entries(config.nodes)) byId("node").add(new Option(name, key));
+      devices.parentElement.hidden = source.value !== "demo";
+      for (const el of document.querySelectorAll(".map .legend,.map .actions,.map .inspect,#topology")) el.hidden = noEndpoints();
+      byId("distribution").hidden = !noEndpoints();
+      document.querySelector(".map h2").textContent = noEndpoints() ? "Predictions by batch" : "Network topology";
+      document.querySelector(".map .legend span").textContent = upload ? "Endpoint" : "Device";
+      document.querySelector(".map .legend span:nth-child(2)").textContent = upload ? "Endpoint" : "Service";
+      document.querySelector(".map .legend span:nth-child(2)").hidden = !!upload;
+      byId("progress").max = upload?.duration ?? config.duration;
+      byId("metric-time").previousElementSibling.textContent = upload ? "Frame" : "Replay time";
+      byId("metric-rate").previousElementSibling.textContent = upload ? "Flows / frame" : "Flows / sim second";
+      document.querySelector(".telemetry small").textContent = upload ? "Flows / frame" : "Flows / simulated second";
+      byId("source-note").textContent = upload ? (upload.metadata
+        ? "Recorded seconds · Activity filters alerts while keeping surrounding traffic."
+        : "File order · Filter by model prediction. Outliers alone require review.") +
+        (noEndpoints() ? " No endpoint IDs supplied." : upload.grouped ? " Less frequent endpoints are grouped." : "")
+        : source.value === "demo" ? "Generated traffic · Select a file above to replay its observations." : "Friday holdout sample · Synthetic clock · No device IDs.";
+      scenario.onchange();
+    };
+    scenario.onchange = () => {
+      records = alerts = 0;
+      highlighted = new Set();
+      alertList.replaceChildren();
+      renderTick({second:-1, flows:0, alerts:[], links:[]});
+      byId("empty").querySelector("h3").textContent = "Ready to replay";
+      setRunning(false);
+      setStatus("Ready to replay");
+    };
     const tabs = document.createElement("div");
     tabs.className = "speeds";
     speed.after(tabs);
@@ -606,11 +705,16 @@ fetch("/api/scenarios")
       selectNode(id);
       canvas.scrollIntoView({ block: "center" });
     });
-    refresh([], -1, false);
+    source.onchange();
     topology(canvas, false);
     const demo = new URLSearchParams(location.search).get("demo");
     if (demo && Object.hasOwn(config.scenarios, demo)) {
-      scenario.value = demo;
+      const key = upload && !upload.metadata ? {recon:"PortScan", flood:"DDoS"}[demo] : demo;
+      if (upload && (!key || !Object.hasOwn(upload.activities, key))) {
+        setStatus(config.scenarios[demo] + " unavailable in this upload. Choose a recorded activity.");
+        return;
+      }
+      scenario.value = key;
       speed.value = "2";
       speed.onchange();
       form.requestSubmit();
@@ -619,5 +723,5 @@ fetch("/api/scenarios")
   .catch((error) => {
     console.error(error);
     if (home) byId("threats").textContent = "Scenarios unavailable. Refresh to retry.";
-    else setStatus("Scenarios unavailable. Refresh to retry.", "error");
+    else setStatus(error.message || "Scenarios unavailable. Refresh to retry.", "error");
   });

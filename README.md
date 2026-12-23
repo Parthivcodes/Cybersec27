@@ -197,3 +197,12 @@ In Analyze file, download the simulated JSON sample and upload it to exercise al
 ## Cross-day check
 
 Wednesday evaluation excludes invalid records and feature vectors overlapping the cleaned Friday pool. Its unseen attack classes are evaluated for the fraction flagged by either model. Only 1 of 5,790 Slowloris flows triggered review. This limits claims about generalization. Wednesday does not validate all six simulated signatures. See evaluation.json for the complete breakdown. Retraining replaces the local report and model together with a matching generation ID.
+
+## Replay an uploaded file
+
+Analyze a CSV or JSON file, then use its Replay link. The lab selects the latest replayable upload by default. Choose an earlier file by investigation number or reopen it from History. Reports saved before this feature need one fresh upload. The fallback options are the Friday holdout and explicitly generated simulations.
+
+- CIC replay preserves valid input order in up to 32 batches. Activity filters show rows matching the model predictions. A benign classifier result with an Isolation Forest flag appears under Baseline outlier. Label columns never select the activity. Include Source IP and Destination IP, Src IP and Dst IP, or source and destination for topology. Without paired IDs the console shows batch counts.
+- Metadata replay groups ordered observed seconds into up to 32 frames. The six detectors process the original records before grouping. Filtering selects evidence and preserves surrounding traffic. Inspecting an alert opens its frame. Empty time gaps are compressed.
+- The diagram uses up to 12 layout slots, grouping lower-priority endpoints when needed. Every frame counts all alerts and displays up to three examples per class. Filenames, endpoint identifiers, aggregated connections and sample evidence are stored locally with each of the last 100 investigations. Raw files are not stored. A replay uses the predictions saved at upload, so retrain and upload again to compare models.
+- GET /api/uploads lists sources. GET /api/replay?scenario=upload&run=1&activity=all&speed=2 streams a saved investigation by ID. Replay does not insert a duplicate investigation.

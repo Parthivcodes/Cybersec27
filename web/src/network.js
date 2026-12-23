@@ -149,7 +149,7 @@ export function createNetwork(coordinates, names, visible = () => true) {
     root.position.y = -0.015;
     for (const n of nodes) {
       n.group.visible = visible(n.id);
-      if (n.connection) n.connection.visible = n.group.visible;
+      if (n.connection) n.connection.visible = !state.upload && n.group.visible;
       const focus = n.id === hover || n.id === selected,
         hot = highlighted.has(n.id);
       n.paint.color.set(hot ? 0xff4568 : focus ? 0xffffff : n.device ? 0x82aaff : 0x59f3ff);
@@ -216,9 +216,9 @@ export function createNetwork(coordinates, names, visible = () => true) {
       ctx.fillRect(x - 56, y - 56, 112, 112);
       if (!priority && device && w < 455) continue;
       const label =
-        device && !priority && w < 980
+        !state.upload && device && !priority && w < 980
           ? "WS " + id.split("-")[1]
-          : names[id].replace("Other internal services", "Internal services");
+          : state.upload ? names[id].slice(0, 24) : names[id].replace("Other internal services", "Internal services");
       const half = ctx.measureText(label).width / 2 + 6,
         xx = Math.max(half, Math.min(w - half, x));
       const yy = [-18, -39, 36, 57]

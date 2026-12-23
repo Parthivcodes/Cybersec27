@@ -42,7 +42,7 @@ def parse(row):
     return values.pop("second"), Flow(**values)
 
 
-def inspect_metadata(rows, models):
+def inspect_metadata(rows, models, snapshot=None):
     if not 1 <= len(rows) <= 50000:
         raise ValueError("Supply 1 to 50,000 metadata records")
     detector = Detector(models)
@@ -60,6 +60,8 @@ def inspect_metadata(rows, models):
             ids.add(flow.id)
             batch.append(flow)
         found = detector.update(second, batch)
+        if snapshot is not None:
+            snapshot.observe(second, batch, found)
         count += len(found)
         alerts.extend(found[:30-len(alerts)])
     return dict(kind="Metadata", scenario="Passive metadata", rows=len(rows), alerts=alerts, alert_count=count)

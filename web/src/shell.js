@@ -109,6 +109,10 @@ if (document.querySelector("#report")) {
     for (const fact of facts) add(box, "p", fact);
     return box;
   }
+  function replayLink(parent, id, filename) {
+    const link = build(parent, "a", "textlink", "Replay " + filename + " →");
+    link.href = "/lab?upload=" + id;
+  }
   function report(parent, data) {
     if (data.alerts) {
       const meta = build(parent, "div", "run-meta");
@@ -171,9 +175,10 @@ if (document.querySelector("#report")) {
       const type = file.name.toLowerCase().endsWith(".json") ? "application/json" : "text/csv";
       const data = await request("/api/analyze", {
         method: "POST",
-        headers: { "Content-Type": type },
+        headers: { "Content-Type": type, "X-File-Name": encodeURIComponent(file.name) },
         body: file,
       });
+      if (data.upload) replayLink(output, data.run_id, data.upload);
       report(output, data);
       printButton.hidden = false;
       statusLine.textContent = "Analysis saved to investigation history.";
@@ -198,6 +203,7 @@ if (document.querySelector("#report")) {
       for (const run of runs) {
         const box = details(output, "#" + run.id + " · " + run.kind + " · " + run.created + " UTC", []);
         runHeader(box, run);
+        if (run.upload) replayLink(box, run.id, run.upload);
         report(box, run);
         const download = add(box, "button", "Export JSON ↓");
         download.className = "textlink";

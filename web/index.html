@@ -145,13 +145,18 @@
     <main class="workspace wrap" id="console">
       <div class="heading">
         <div>
-          <small>Simulation workspace</small>
+          <small>Traffic analysis</small>
           <h1>Replay console</h1>
         </div>
         <span role="status" id="status-text">Loading scenarios…</span>
       </div>
+      <div class="source-strip">
+        <label>Replay source <select id="file-source" disabled></select></label>
+        <a href="/analyze" class="textlink">Analyze a new file &#8599;</a>
+        <small id="source-note"></small>
+      </div>
       <form class="controls panel" id="replay-controls">
-        <label>Scenario<select id="scenario" disabled></select></label>
+        <label>Activity<select id="scenario" disabled></select></label>
         <label
           >Speed<select id="speed">
             <option value="1">1×</option>
@@ -187,6 +192,7 @@
               <button class="icon" id="expand" aria-label="Expand topology" data-icon="expand"></button>
             </div>
           </div>
+          <section id="distribution" hidden aria-live="polite"></section>
           <canvas
             id="topology"
             tabindex="0"
@@ -196,7 +202,7 @@
             <span>Device</span><span>Service</span><span>Alert</span><em>Drag to orbit</em>
           </div>
           <label id="timeline" hidden
-            >Inspect second <input id="seek" type="range" min="0" max="31" value="0" /><output
+            >Inspect frame <input id="seek" type="range" min="0" max="31" value="0" /><output
               id="instant"
               for="seek"
             ></output
@@ -229,7 +235,7 @@
             <small>Flows / simulated second</small>
           </div>
           <div id="bars"></div>
-          <p>Select a bar after replay to inspect that second. Red marks an alert.</p>
+          <p>Select a bar after replay to inspect that frame. Red marks an alert.</p>
         </section>
         <section class="panel">
           <div class="bar">
