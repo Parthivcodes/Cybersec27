@@ -8,7 +8,9 @@ Use Python 3.10 or newer. The simulation uses standard Python. The file analyzer
 
     python app.py
 
-Open [http://127.0.0.1:8787](http://127.0.0.1:8787). Choose **Network reconnaissance**, select **4×**, and press **Start replay**. Workstation 7 is highlighted when the backend sees its destination and service count spike. Open the alert to see the observations that produced it. The **Normal activity** replay gives you a baseline for comparison.
+Open [the landing page](http://127.0.0.1:8787) and select **Launch console**, or go directly to [the replay console](http://127.0.0.1:8787/lab). Choose **Network reconnaissance**, select **4×**, and press **Start replay**. Workstation 7 is highlighted when the backend sees its destination and service count spike. After completion, choose **Inspect node** to revisit the alert second. The **Normal activity** replay gives you a baseline for comparison.
+
+Drag the topology or focus it and use the arrow keys. Use the zoom controls, Home to reset and Escape to leave the expanded view. The timeline changes the displayed connections while the counters summarize the run. Investigations supports filtering, JSON export and printing. The landing page uses illustrative previews. The console uses replay events. Artwork and the Manrope font are embedded in the stylesheet for offline use. See [the font license](web/Manrope-LICENSE.txt).
 
 Each replay runs for 32 simulated seconds. Multiple replays use independent detector state. The server binds to localhost by default and serves only the dashboard and its API routes.
 
@@ -69,4 +71,18 @@ The offline analyzer uses a 64-tree Random Forest with balanced class weights fo
 
 Training removes repeated feature vectors and conflicting labels, samples up to 25,000 flows per class, and holds out 25% by stratified random split with seed 27. Related sessions may span both splits. Results in evaluation.json describe the same Friday captures. The performance page reports classifier metrics and the benign outlier rate separately.
 
-Blind detection selects a hidden scenario and seed and reveals the scenario after completion. Investigations stores the latest 100 completed run summaries in local SQLite, including up to 30 flagged examples per upload. Open details before printing to PDF. Run on localhost for single-user use.
+Blind detection selects a hidden scenario and seed and reveals the scenario after completion. Investigations stores the latest 100 completed run summaries in local SQLite, including up to 30 flagged examples per upload. Print / save PDF expands report details automatically. Run on localhost for single-user use.
+
+## Frontend development
+
+The Python server uses the bundled frontend directly. The landing page and dashboard work without a CDN. Node.js is needed only to rebuild the bundles. Edit the HTML files and the modules in [web/src](web/src). Then run these commands from the project root.
+
+    cd web
+    npm ci
+    npm run build
+
+The build writes app.js, tools.js, styles.css and THIRD_PARTY.txt under web. Keep those outputs in sync with the source. The Python server has a fixed set of static routes.
+
+Three.js renders the planet, sensor and interactive network with WebGL 2. Motion handles entrances and transitions. The landing page pause control stops ambient motion. Reduced motion follows the browser preference. Without WebGL, a static orbital background and Canvas topology remain available. The sensor is a visual explanation of read-only ingest. Globe paths and preview nodes do not represent observed IP locations. Only the console receives replay events. After playback, select a flow-volume bar to inspect connections and source counts for that second.
+
+The Earth day, night and cloud maps are by [Solar System Scope](https://www.solarsystemscope.com/textures/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The shader combines and recolors them for the orbital scene. See [library notices](web/THIRD_PARTY.txt) and [Manrope's license](web/Manrope-LICENSE.txt).
