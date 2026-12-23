@@ -294,9 +294,12 @@ export function orbit(paused) {
       }),
     );
     scene.add(stars);
+    renderer.domElement.addEventListener("webglcontextlost", () => document.body.classList.add("orbit-fallback"));
+    renderer.domElement.addEventListener("webglcontextrestored", () => document.body.classList.remove("orbit-fallback"));
     document.body.classList.add("webgl");
   } catch (err) {
     console.warn("Static orbit fallback", err);
+    document.body.classList.add("orbit-fallback");
     renderer = null;
   }
   const mouse = new T.Vector2(),

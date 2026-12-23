@@ -136,12 +136,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
         try:
             seed = int(query.get("seed", [secrets.randbelow(1000000) if scenario == "blind" else DEMO_SEED])[0])
             duration = int(query.get("duration", [DEMO_SECONDS])[0])
+            devices = int(query.get("devices", [8])[0])
             volume = int(query.get("background", [14])[0])
-            if not (0 <= seed < 2**32 and 24 <= duration <= 120 and 1 <= volume <= 100):
+            if not (0 <= seed < 2**32 and 24 <= duration <= 120 and 1 <= volume <= 100 and 4 <= devices <= 8):
                 raise ValueError
         except ValueError:
             return self.send_json({"error": "Invalid replay settings"}, 400)
-        if scenario not in (*EXAMPLE, "blind", "cic2017") or speed not in {"1", "2", "4"}:
+        if scenario not in (*EXAMPLE, "mixed", "blind", "cic2017") or speed not in {"1", "2", "4"}:
             self.send_json({"error": "Choose a supported scenario and replay speed"}, 400)
             return
         if not STREAM_SLOTS.acquire(blocking=False):
@@ -181,7 +182,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             actual = list(EXAMPLE)[seed % len(EXAMPLE)] if blind else scenario
             observed = []
             total = 0
-            for second, flows in replay(actual, seed, duration, volume):
+            for second, flows in replay(actual, seed, duration, volume, devices):
                 total += len(flows)
                 alerts = detector.update(second, flows)
                 observed.extend(alerts)
@@ -192,8 +193,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 })
                 if second + 1 < duration:
                     sleep(1 / int(speed))
-            summary = dict(kind="Blind replay" if blind else "Replay", scenario=EXAMPLE[actual],
-                           rows=total, alerts=observed, seed=seed, duration=duration, background=volume)
+            summary = dict(kind="Blind replay" if blind else "Replay", scenario="Combined anomalies" if actual == "mixed" else EXAMPLE[actual],
+                           rows=total, alerts=observed, seed=seed, duration=duration, background=volume, devices=devices)
             summary["run_id"] = history(summary)
             self.send_event("complete", summary)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):

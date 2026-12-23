@@ -1203,13 +1203,14 @@ th {
   background: radial-gradient(ellipse at 68% 45%, #18315a 0, #0a152b 29%, #030610 56%, #010205 82%);
 }
 .space .world {
+  display: none;
   z-index: 0;
 }
 .space #sky {
   z-index: 1;
 }
-.webgl .space .world {
-  display: none;
+.orbit-fallback .space .world {
+  display: block;
 }
 .space:after {
   content: "";

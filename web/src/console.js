@@ -10,6 +10,9 @@ let refresh;
 const byId = (id) => document.getElementById(id);
 const form = byId("replay-controls");
 const scenario = byId("scenario");
+const devices = byId("devices");
+let activeCount = 8;
+const visibleNode = (id) => !id.startsWith("workstation-") || Number(id.slice(12)) <= activeCount;
 const speed = byId("speed");
 const play = byId("play");
 const canvas = byId("topology");
@@ -53,6 +56,7 @@ function setRunning(running) {
   document.body.classList.toggle("running", running);
   document.querySelectorAll(".speeds button").forEach((b) => (b.disabled = running));
   scenario.disabled = running;
+  devices.disabled = running || scenario.value === "cic2017";
   speed.disabled = running;
 }
 
@@ -155,6 +159,7 @@ form.addEventListener("submit", (event) => {
     finish("Replay stopped");
     return;
   }
+  activeCount = scenario.value === "cic2017" ? 8 : Number(devices.value);
   records = 0;
   alerts = 0;
   links = [];
@@ -163,7 +168,7 @@ form.addEventListener("submit", (event) => {
   renderTick({ second: -1, flows: 0, alerts: [], links: [] });
   setRunning(true);
   setStatus("Connecting to replay");
-  const params = new URLSearchParams({ scenario: scenario.value, speed: speed.value });
+  const params = new URLSearchParams({ scenario: scenario.value, speed: speed.value, devices: devices.value });
   const replayStream = new EventSource("/api/replay?" + params);
   stream = replayStream;
   replayStream.addEventListener("open", () => {
@@ -245,7 +250,7 @@ function topology(surface, preview) {
   const ctx = surface.getContext("2d");
   let gpu;
   try {
-    gpu = createNetwork(coordinates, config.nodes, preview);
+    gpu = createNetwork(coordinates, config.nodes, preview ? () => true : visibleNode);
   } catch (error) {
     console.warn("Using canvas topology", error);
   }
@@ -390,6 +395,7 @@ function topology(surface, preview) {
         ctx.fillRect(p.x, p.y, 1, 1);
       }
     points = Object.entries(coordinates)
+      .filter(([id]) => preview || visibleNode(id))
       .map(([id, pos]) => ({ id, ...project(...pos) }))
       .sort((a, b) => a.depth - b.depth);
     const nodes = new Map(points.map((n) => [n.id, n]));
@@ -569,6 +575,8 @@ fetch("/api/scenarios")
     if (home) return landing();
     for (const [key, name] of Object.entries(config.scenarios)) scenario.add(new Option(name, key));
     for (const [key, name] of Object.entries(config.nodes)) byId("node").add(new Option(name, key));
+    scenario.add(new Option("Combined anomalies", "mixed"));
+    scenario.addEventListener("change", () => { devices.disabled = scenario.value === "cic2017"; });
     scenario.add(new Option("Blind detection", "blind"));
     scenario.value = "recon";
     fetch("/api/model").then(response => response.json()).then(model => {

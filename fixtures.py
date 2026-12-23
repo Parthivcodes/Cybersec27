@@ -40,8 +40,11 @@ class Flow:
     repeated_tls_sizes: bool = False
 
 
-def replay(scenario: str, seed: int, seconds: int = 32, background: int = 14):
+def replay(scenario: str, seed: int, seconds: int = 32, background: int = 14, devices: int = 8):
     """Yield fictional metadata records. No packets or requests are sent."""
+    if not 4 <= devices <= 8:
+        raise ValueError("Choose 4 to 8 workstations")
+    categories = tuple(FOCUS) if scenario == "mixed" else (scenario,)
     rng = Random(seed)
     onset = 8 + seed % 3
     for second in range(seconds):
@@ -51,7 +54,7 @@ def replay(scenario: str, seed: int, seconds: int = 32, background: int = 14):
             rows.append(Flow(f"F{second:02d}-{len(rows) + 1:04d}", source, destination, **metadata))
 
         for _ in range(background):
-            add(f"workstation-{rng.randint(1, 8)}", rng.choice(("gateway", "app-server", "external")),
+            add(f"workstation-{rng.randint(1, devices)}", rng.choice(("gateway", "app-server", "external")),
                 bytes_out=rng.randint(80, 2_000), bytes_in=rng.randint(300, 12_000))
         if second % 2 == 0:
             add("workstation-2", "dns-resolver", endpoint="dns",
@@ -63,25 +66,29 @@ def replay(scenario: str, seed: int, seconds: int = 32, background: int = 14):
             add("workstation-4", "external", endpoint="sync", bytes_out=rng.randint(48_000, 100_000),
                 bytes_in=rng.randint(30_000, 80_000))
 
-        if onset <= second < onset + 12:
-            source = FOCUS.get(scenario)
-            if scenario == "flood" and second < onset + 6:
+        for category in categories:
+            if not onset <= second < onset + 12:
+                continue
+            source = FOCUS.get(category)
+            if source and source.startswith("workstation-"):
+                source = f"workstation-{1 + (int(source.split('-')[1]) - 1) % devices}"
+            if category == "flood" and second < onset + 6:
                 for number in range(rng.randint(13, 23)):
                     add(f"remote-{number}", "app-server", requests=rng.randint(37, 87))
-            elif scenario == "beacon" and (second - onset) % 2 == 0:
+            elif category == "beacon" and (second - onset) % 2 == 0:
                 add(source, "external", endpoint="telemetry", bytes_out=rng.randint(170, 195))
-            elif scenario == "dns" and second < onset + 5:
+            elif category == "dns" and second < onset + 5:
                 for _ in range(rng.randint(4, 8)):
                     add(source, "dns-resolver", endpoint="dns", dns_length=rng.randint(63, 110),
                         dns_entropy=rng.uniform(4.1, 5.4), rare_dns_type=rng.random() < 0.7)
-            elif scenario == "encrypted" and second < onset + 5:
+            elif category == "encrypted" and second < onset + 5:
                 for _ in range(rng.randint(3, 7)):
                     add(source, "external", endpoint="tls", rare_tls_fingerprint=True,
                         packet_size_spread=rng.randint(4, 25), repeated_tls_sizes=True)
-            elif scenario == "recon" and second < onset + 3:
+            elif category == "recon" and second < onset + 3:
                 for number in range(rng.randint(12, 19)):
                     add(source, f"internal-{number}", endpoint=f"service-{number}")
-            elif scenario == "exfil" and second < onset + 5:
+            elif category == "exfil" and second < onset + 5:
                 for _ in range(rng.randint(2, 5)):
                     add(source, "external", endpoint="transfer", bytes_out=rng.randint(250_000, 650_000),
                         bytes_in=rng.randint(1_000, 5_000))

@@ -1,6 +1,6 @@
 import * as T from "three";
 const tau = 2 * Math.PI;
-export function createNetwork(coordinates, names) {
+export function createNetwork(coordinates, names, visible = () => true) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(26, 1, 0.1, 100),
@@ -104,7 +104,7 @@ export function createNetwork(coordinates, names) {
     if (n.gateway) continue;
     const p = n.anchor.clone();
     p.y = -0.105;
-    line([p, v(p.x * 0.48, -0.105, p.z), v(0, -0.105, 0)], 0x76b8ff, 0.39);
+    n.connection = line([p, v(p.x * 0.48, -0.105, p.z), v(0, -0.105, 0)], 0x76b8ff, 0.39);
   }
   const paths = [],
     ball = new T.SphereGeometry(1, 8, 6);
@@ -148,6 +148,8 @@ export function createNetwork(coordinates, names) {
     root.rotation.set(tilt, angle, 0, "XYZ");
     root.position.y = -0.015;
     for (const n of nodes) {
+      n.group.visible = visible(n.id);
+      if (n.connection) n.connection.visible = n.group.visible;
       const focus = n.id === hover || n.id === selected,
         hot = highlighted.has(n.id);
       n.paint.color.set(hot ? 0xff4568 : focus ? 0xffffff : n.device ? 0x82aaff : 0x59f3ff);
@@ -188,7 +190,7 @@ export function createNetwork(coordinates, names) {
     });
     renderer.render(scene, camera);
     ctx.drawImage(renderer.domElement, 0, 0, w, h);
-    const points = nodes
+    const points = nodes.filter((n) => n.group.visible)
       .map((n) => {
         const p = n.anchor.clone().applyMatrix4(root.matrixWorld).project(camera);
         return {
