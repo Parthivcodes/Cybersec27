@@ -38,6 +38,12 @@ class Flow:
     rare_tls_fingerprint: bool = False
     packet_size_spread: int = 0
     repeated_tls_sizes: bool = False
+    protocol: str = "unknown"
+    destination_port: int = 0
+    syn_count: int = 0
+    dns_bigrams: int = 0
+    tls_profile: str = "unknown"
+    gap_ms: int = 0
 
 
 def replay(scenario: str, seed: int, seconds: int = 32, background: int = 14, devices: int = 8):

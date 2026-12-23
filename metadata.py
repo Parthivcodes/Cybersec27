@@ -3,9 +3,10 @@ from dataclasses import asdict
 from itertools import groupby
 from math import isfinite
 
-from detector import Detector
+from detector import Detector, entropy as name_entropy
 from fixtures import Flow, replay
 
+OPTIONAL = {"protocol", "destination_port", "syn_count", "dns_bigrams", "tls_profile", "gap_ms", "dns_name"}
 FIELDS = {"second", *Flow.__annotations__}
 FLAGS = {"rare_dns_type", "rare_tls_fingerprint", "repeated_tls_sizes"}
 
@@ -16,11 +17,13 @@ def sample():
 
 
 def parse(row):
-    if not isinstance(row, dict) or set(row) != FIELDS:
+    if not isinstance(row, dict) or not FIELDS - OPTIONAL <= row.keys() <= FIELDS | OPTIONAL:
         raise ValueError("Use the metadata sample fields, including second, id, source and destination.")
     values = {}
     for key, value in row.items():
-        if key in {"source", "destination", "endpoint", "id"}:
+        if key == "dns_name":
+            continue
+        if key in {"source", "destination", "endpoint", "id", "protocol", "tls_profile"}:
             if not isinstance(value, str) or not value.strip() or len(value) > 128 or not value.isprintable():
                 raise ValueError(f"Invalid {key}")
             values[key] = value.strip()
@@ -39,6 +42,15 @@ def parse(row):
             if not 0 <= number < 2**53:
                 raise ValueError(f"Invalid {key}")
             values[key] = number
+    name = row.get("dns_name", "")
+    if not isinstance(name, str) or len(name) > 254:
+        raise ValueError("Invalid DNS name")
+    if name:
+        name = name.lower().rstrip(".")
+        values.update(dns_entropy=name_entropy(name), dns_length=len(name),
+                      dns_bigrams=len(set(zip(name, name[1:]))))
+    if values.get("destination_port", 0) > 65535 or values.get("syn_count", 0) > values["requests"]:
+        raise ValueError("Invalid port or SYN count")
     return values.pop("second"), Flow(**values)
 
 

@@ -1,6 +1,7 @@
 from collections import Counter, defaultdict, deque
+from itertools import chain
 from dataclasses import dataclass
-from math import exp, log1p
+from math import exp, log1p, log2
 from statistics import median, pstdev
 
 from fixtures import FOCUS, LABELS, replay
@@ -21,6 +22,12 @@ class Evidence:
     facts: tuple[str, ...]
 
 
+def entropy(items):
+    counts = Counter(items)
+    total = sum(counts.values())
+    return sum(-n / total * log2(n / total) for n in counts.values())
+
+
 def extract_features(current, history):
     by_source = defaultdict(list)
     by_destination = defaultdict(list)
@@ -31,13 +38,21 @@ def extract_features(current, history):
     for destination, flows in by_destination.items():
         sources = len({flow.source for flow in flows})
         requests = sum(flow.requests for flow in flows)
-        yield Evidence("flood", destination, flows[-1].id, requests * min(sources / 8, 1),
-                       (f"{requests:,} requests recorded in 1 second", f"{sources} distinct sources"))
+        syn = sum(f.syn_count for f in flows)
+        udp = sum(f.requests for f in flows if f.protocol.lower() == "udp")
+        rate = requests * min(sources / 8, 1)
+        if syn >= 100 and syn >= requests * .85:
+            rate = max(rate, syn)
+        yield Evidence("flood", destination, flows[-1].id, rate,
+                       (f"{requests:,} requests recorded in 1 second", f"{sources} distinct sources",
+                        f"Source entropy {entropy(f.source for f in flows):.2f} bits",
+                        f"{syn} initial SYNs and {udp} UDP records"))
 
     for source, flows in by_source.items():
-        endpoints = len({(flow.destination, flow.endpoint) for flow in flows})
+        endpoints = len({(flow.destination, flow.destination_port or flow.endpoint) for flow in flows})
         yield Evidence("recon", source, flows[-1].id, endpoints,
-                       (f"{endpoints} distinct destination and service pairs in 1 second",))
+                       (f"{endpoints} distinct destination and service pairs in 1 second",
+                        f"{len({f.destination for f in flows})} hosts and {len({f.destination_port for f in flows if f.destination_port})} explicit ports",))
 
         outbound = sum(flow.bytes_out for flow in flows)
         inbound = sum(flow.bytes_in for flow in flows)
@@ -48,44 +63,86 @@ def extract_features(current, history):
         dns = [flow for flow in flows if flow.endpoint == "dns"]
         if dns:
             longest = max(flow.dns_length for flow in dns)
-            entropy = max(flow.dns_entropy for flow in dns)
+            peak_entropy = max(flow.dns_entropy for flow in dns)
             rare_types = sum(flow.rare_dns_type for flow in dns)
-            value = longest * entropy * (1 + rare_types / len(dns)) * len(dns)
+            value = longest * peak_entropy * (1 + rare_types / len(dns)) * len(dns)
             yield Evidence("dns", source, dns[-1].id, value,
                            (f"{len(dns)} DNS records in 1 second", f"Longest query name: {longest} characters",
-                            f"Peak query entropy: {entropy:.1f}", f"Uncommon record types: {rare_types}"))
+                            f"Peak query entropy: {peak_entropy:.1f}", f"Uncommon record types: {rare_types}",
+                            f"Peak distinct name bigrams: {max(f.dns_bigrams for f in dns)}"))
 
-        tls = [flow for flow in flows if flow.endpoint == "tls"]
+        tls = [flow for flow in flows if flow.endpoint in ("tls", "quic")]
         if tls:
             unusual = [flow for flow in tls if flow.rare_tls_fingerprint and flow.repeated_tls_sizes]
             spread = median([flow.packet_size_spread for flow in unusual]) if unusual else 100
             yield Evidence("encrypted", source, tls[-1].id, len(unusual) * (100 / max(1, spread)),
                            (f"{len(unusual)} sessions with uncommon fingerprints and repeated packet sizes",
-                            f"Median packet size spread: {spread:.0f} bytes"))
+                            f"Median packet size spread: {spread:.0f} bytes",
+                            f"Profile {tls[-1].tls_profile}, observed gap {tls[-1].gap_ms} ms"))
 
-    appearances = defaultdict(dict)
-    for time, batch in history:
-        pairs = {(flow.source, flow.destination, flow.endpoint): flow.bytes_out for flow in batch if flow.destination == "external"}
-        for pair, size in pairs.items():
-            appearances[pair][time] = size
-    for flow in current:
-        if flow.destination != "external":
-            continue
-        sizes = appearances[(flow.source, flow.destination, flow.endpoint)]
-        marks = list(sizes)
-        if len(marks) < 4:
-            continue
-        gaps = [right - left for left, right in zip(marks, marks[1:])]
-        cadence = median(gaps)
-        if cadence < 2:
-            continue
-        variation = pstdev(gaps)
-        size_median = median(sizes.values())
-        size_variation = pstdev(sizes.values()) / max(1, size_median)
-        value = len(marks) / (1 + variation * 5 + size_variation * 3 + size_median / 500)
-        yield Evidence("beacon", flow.source, flow.id, value,
-                       (f"{len(marks)} observations of the same connection in {WINDOW_SECONDS} seconds",
-                        f"Median gap: {cadence:.1f} seconds", f"Gap deviation: {variation:.2f} seconds", f"Relative size deviation: {size_variation:.2f}", f"Median outbound bytes: {size_median:.0f}"))
+class Patterns:
+    """Per-investigation summaries, keyed only by observed identities."""
+    def __init__(self):
+        self.connections = defaultdict(lambda: deque(maxlen=8))
+        self.devices = defaultdict(lambda: deque(maxlen=60))
+
+    def observe(self, second, flows):
+        by_source = defaultdict(list)
+        pairs = {}
+        for f in flows:
+            by_source[f.source].append(f)
+            if f.endpoint != "dns":
+                pairs[f.source, f.destination, f.destination_port, f.endpoint] = f
+        for key, f in pairs.items():
+            window = self.connections[key]
+            while window and second - window[0][0] > 300:
+                window.popleft()
+            window.append((second, f.bytes_out))
+            if len(window) < 4:
+                continue
+            times, sizes = zip(*window)
+            gaps = [b-a for a, b in zip(times, times[1:])]
+            cadence = median(gaps)
+            if cadence < 2 or min(gaps) < .5 * cadence:
+                continue
+            size = median(sizes)
+            jitter = pstdev(gaps) / cadence
+            spread = pstdev(sizes) / max(1, size)
+            if jitter > .22 or spread > .20:
+                continue
+            value = min(len(window), 4) / (1 + jitter * 3 + spread * 3 + size / 500)
+            yield Evidence("beacon", f.source, f.id, value,
+                           (f"{len(window)} observations to {f.destination} in {second-times[0]} seconds",
+                            f"Median gap {cadence:g}s, relative jitter {jitter:.2f}",
+                            f"Median outbound {size:g} bytes, relative spread {spread:.2f}"))
+        for src, group in by_source.items():
+            history = self.devices[src]
+            while history and second - history[0][0] >= 60:
+                history.popleft()
+            endpoints = {(f.destination, f.destination_port or f.endpoint) for f in group}
+            outbound = sum(f.bytes_out for f in group)
+            inbound = sum(f.bytes_in for f in group)
+            history.append((second, endpoints, outbound, inbound))
+            if len(history) < 3:
+                continue
+            union = set().union(*(r[1] for r in history))
+            if len(union) >= 12 and len(endpoints) < 10:
+                hosts = len({x[0] for x in union})
+                services = len({x[1] for x in union})
+                kind = "Horizontal" if hosts > services else "Vertical" if services > hosts else "Mixed"
+                yield Evidence("recon", src, group[-1].id, len(union),
+                               (f"{kind} fan-out over {second-history[0][0]+1}s",
+                                f"{hosts} hosts, {services} ports or services, {len(union)} pairs"))
+            if len(history) >= 10:
+                past = list(history)
+                base = median(r[2] for r in past[:-3])
+                recent = past[-3:]
+                if all(r[2] > max(50000, 6*base, 12*r[3]) for r in recent):
+                    total = sum(r[2] for r in recent)
+                    weight = min(3, log1p(total / (3 * max(1, base))))
+                    yield Evidence("exfil", src, group[-1].id, total * weight,
+                                   (f"{total} bytes over 3 active seconds",
+                                    f"Earlier device median {base:g} outbound bytes per active second"))
 
 
 @dataclass(frozen=True)
@@ -106,10 +163,11 @@ def fit_models():
     for scenario in ("normal", *LABELS):
         for seed in BASELINE_TRAINING_SEEDS:
             history = deque(maxlen=WINDOW_SECONDS)
+            patterns = Patterns()
             peak = 0
             for second, flows in replay(scenario, seed):
                 history.append((second, flows))
-                for evidence in extract_features(flows, history):
+                for evidence in chain(extract_features(flows, history), patterns.observe(second, flows)):
                     if evidence.category == scenario and evidence.entity == FOCUS[scenario]:
                         peak = max(peak, evidence.value)
                     elif scenario == "normal":
@@ -134,13 +192,14 @@ class Detector:
         self.models = models
         self.history = deque(maxlen=WINDOW_SECONDS)
         self.seen = set()
+        self.patterns = Patterns()
 
     def update(self, second, flows):
         while self.history and second - self.history[0][0] >= WINDOW_SECONDS:
             self.history.popleft()
         self.history.append((second, flows))
         alerts = []
-        for evidence in extract_features(flows, self.history):
+        for evidence in chain(extract_features(flows, self.history), self.patterns.observe(second, flows)):
             category, entity = evidence.category, evidence.entity
             confidence = self.models[category].confidence(evidence.value)
             if confidence < ALERT_THRESHOLD or (category, entity) in self.seen:
