@@ -180,3 +180,7 @@ Simulated replay accepts seed (unsigned 32-bit), duration (24–120 seconds) and
 Monday validation excludes feature vectors present in Friday training. All remaining Monday labels are benign, so this check measures false alarms only. Outliers are review candidates. The two captures belong to the same research environment.
 
 Completed uploads and replays include run_id. GET /api/history/{id} opens a saved investigation. Append ?download=1 for a JSON attachment. GET /api/analytics aggregates the last 100 runs by type, lists upload label counts and returns a chronological trend. Flagged counts represent unique review rows for uploads and alert events for replays.
+
+## Classifier evidence
+
+For each of the first 30 review examples in a batch, the backend follows each Random Forest decision path. It assigns changes in the predicted class score to the feature at each split, then averages across trees. The baseline plus the signed contributions reconstructs the classifier score. The evidence lists the strongest changes in percentage points for positive predictions. These describe model behavior and do not establish causality. Anomaly-only findings use the normal medians for context.

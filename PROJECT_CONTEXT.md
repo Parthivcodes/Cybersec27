@@ -97,3 +97,5 @@ Operational limits include local single-user storage, no access controls for sha
 ## CIC integration · 24 December 2026
 
 Merged UI 52566c6 with backend 67ab675. The lab offers CIC-IDS2017 replay when /api/model reports a compatible local model. Its 960 records are an intentionally balanced Friday holdout sample. Ticks use an artificial clock and lack device IDs. History distinguishes total alerts from the first 30 examples. The performance page includes Monday benign validation (860 classifier false positives across 521,116 rows after removing training overlaps). Desktop and narrow browser checks covered replay, uploads, history and results with replay delays disabled.
+
+The analysis endpoint returns baseline_score and signed contributions for each included example. The existing evidence panel displays the strongest classifier contributions. An isolated nine-test run verified score reconstruction, CSV/JSON equivalence, streamed results, HTTP behavior, simulation and history retention.

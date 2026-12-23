@@ -42,6 +42,14 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(results[0]["counts"], results[1]["counts"])
             self.assertEqual(results[0]["rows"], 100)
 
+    def test_classifier_explanations_reconstruct_score(self):
+        from analysis_engine import analyze
+        results = analyze(self.bundle[4].iloc[:100], self.bundle)
+        self.assertTrue(results["examples"])
+        for example in results["examples"]:
+            total = example["baseline_score"] + sum(example["contributions"].values())
+            self.assertAlmostEqual(total, example["score"], places=8)
+
     def test_replay(self):
         with patch("app.sleep"), patch("app.history", return_value=1) as save:
             with urlopen(self.base + "/api/replay?scenario=cic2017&seed=123", timeout=30) as response:

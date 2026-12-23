@@ -111,6 +111,32 @@ def train():
     print(report["labels"], report["matrix"], metrics["accuracy"])
 
 
+def score_contributions(forest, values, classes):
+    """Average parent-to-child probability changes along each tree path."""
+    features = values.to_numpy(dtype=np.float32)
+    rows = np.arange(len(values))
+    contributions = np.zeros(features.shape)
+    baseline = np.zeros(len(values))
+    for estimator in forest.estimators_:
+        tree = estimator.tree_
+        weights = tree.value[:, 0, :]
+        probabilities = weights / weights.sum(axis=1, keepdims=True)
+        baseline += probabilities[0, classes]
+        nodes = np.zeros(len(values), dtype=int)
+        active = rows if tree.children_left[0] >= 0 else rows[:0]
+        while active.size:
+            parents = nodes[active]
+            columns = tree.feature[parents]
+            left = features[active, columns] <= tree.threshold[parents]
+            children = np.where(left, tree.children_left[parents], tree.children_right[parents])
+            targets = classes[active]
+            contributions[active, columns] += (probabilities[children, targets]
+                                               - probabilities[parents, targets])
+            nodes[active] = children
+            active = active[tree.children_left[children] >= 0]
+    return baseline / len(forest.estimators_), contributions / len(forest.estimators_)
+
+
 def analyze(frame, bundle=None):
     bundle = active_model() if bundle is None else bundle
     values = clean(frame.reset_index(drop=True))
@@ -122,12 +148,24 @@ def analyze(frame, bundle=None):
     unusual = isolation.predict(values) == -1
     flagged = np.flatnonzero((labels != "BENIGN") | unusual)
     examples = []
-    for index in flagged[:30]:
+    selected = flagged[:30]
+    if selected.size:
+        base, contributions = score_contributions(forest, values.iloc[selected],
+                                                  probabilities[selected].argmax(axis=1))
+    for position, index in enumerate(selected):
         row = values.iloc[index]
         delta = (np.log1p(row) - np.log1p(reference)).abs()
         evidence = [f"{name}: {row[name]:,.2f} (normal median {reference[name]:,.2f})"
                     for name in delta.nlargest(3).index]
-        examples.append(dict(row=int(row.name)+1, label=str(labels[index]),
+        effects = contributions[position]
+        strongest = np.argsort(-np.abs(effects))[:3]
+        reasons = [f"{FEATURES[i]} {effects[i] * 100:+.1f} pp" for i in strongest
+                   if abs(effects[i]) >= 0.0005]
+        if reasons and labels[index] != "BENIGN":
+            evidence.insert(0, f"{labels[index]} score drivers (percentage points): " + ", ".join(reasons))
+        examples.append(dict(baseline_score=float(base[position]),
+                             contributions=dict(zip(FEATURES, effects.tolist())),
+                             row=int(row.name)+1, label=str(labels[index]),
                              score=float(probabilities[index].max()), unusual=bool(unusual[index]),
                              evidence=evidence))
     return dict(generation=bundle[3]["generation"] if len(bundle)>3 else "legacy", rows=len(values), skipped=len(frame)-len(values), flagged=len(flagged),
