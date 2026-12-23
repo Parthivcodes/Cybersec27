@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0d14">
+  <title>SentinelFlow · Passive Network Detection</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell nav">
+      <a class="wordmark" href="#top"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>SentinelFlow</a>
+      <nav aria-label="Main navigation"><a href="#console">Replay console</a><a href="#pipeline">Pipeline</a></nav>
+      <span class="header-status"><span class="dot"></span> Simulation mode</span>
+    </div>
+  </header>
+  <main id="top">
+    <section class="shell hero">
+      <div>
+        <p class="eyebrow">HACKATHRONE · P15</p>
+        <h1>Passive network<br><em>detection.</em></h1>
+        <p class="hero-copy">Replay one-way traffic metadata, watch threats surface, and inspect the evidence behind each alert.</p>
+      </div>
+      <a class="hero-link" href="#console">Open replay console <span aria-hidden="true">↓</span></a>
+    </section>
+    <section class="shell console" id="console" aria-labelledby="console-title">
+      <div class="console-header">
+        <div>
+          <h2 id="console-title">Replay console</h2>
+          <p id="replay-status" role="status"><span class="dot"></span><span id="status-text">Loading scenarios</span></p>
+        </div>
+        <form class="controls" id="replay-controls">
+          <label>Scenario<select id="scenario" disabled></select></label>
+          <label>Speed<select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
+          <button id="play" type="submit" disabled><span aria-hidden="true">▶</span> Start replay</button>
+        </form>
+      </div>
+      <div class="metrics" aria-label="Replay metrics">
+        <div><span>Replay time</span><strong id="metric-time">00:00</strong></div>
+        <div><span>Processed flows</span><strong id="metric-flows">0</strong></div>
+        <div><span>Flows / simulated second</span><strong id="metric-rate">0</strong></div>
+        <div><span>Alerts raised</span><strong id="metric-alerts">0</strong></div>
+      </div>
+      <progress id="progress" aria-label="Replay progress" value="0" max="32"></progress>
+      <div class="workspace">
+        <section class="panel topology" aria-labelledby="topology-title">
+          <div class="panel-title">
+            <div><h3 id="topology-title">Network topology</h3><p>Drag to rotate the 3D view</p></div>
+            <button id="reset-view" class="secondary" type="button">Reset view</button>
+          </div>
+          <canvas id="topology" aria-label="3D network topology showing workstations, services, live connections, and alert highlights"></canvas>
+          <div class="legend"><span><i></i> Device</span><span><i></i> Service</span><span><i></i> Alert</span></div>
+        </section>
+        <section class="panel evidence" aria-labelledby="evidence-title">
+          <div class="panel-title">
+            <div><h3 id="evidence-title">Detection evidence</h3><p>Latest alerts from the active replay</p></div>
+          </div>
+          <p class="empty" id="empty">Alerts appear here as the detector identifies unusual activity.</p>
+          <div class="alert-list" id="alerts" aria-live="polite"></div>
+        </section>
+      </div>
+    </section>
+    <section class="shell pipeline" id="pipeline" aria-labelledby="pipeline-title">
+      <h2 id="pipeline-title">From traffic to evidence</h2>
+      <div class="pipeline-grid">
+        <article><span class="pipeline-mark" aria-hidden="true">↓</span><h3>Read-only ingest</h3><p>Replay simulated flow records one second at a time. The data contains metadata and stays local.</p></article>
+        <article><span class="pipeline-mark" aria-hidden="true">⌁</span><h3>Streaming inference</h3><p>Group related flows, measure unusual behavior, and score it against models fitted on labeled simulations.</p></article>
+        <article><span class="pipeline-mark" aria-hidden="true">◎</span><h3>Evidence-based alerts</h3><p>Inspect the affected device, severity, and observed features. Scores describe model confidence on simulated traffic.</p></article>
+      </div>
+    </section>
+  </main>
+  <footer><div class="shell footer">SentinelFlow <span>Hackathrone MSU 26–27 · Unidirectional IP traffic</span></div></footer>
+</body>
+</html>
