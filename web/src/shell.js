@@ -112,7 +112,9 @@ if (document.querySelector("#report")) {
   function report(parent, data) {
     if (data.alerts) {
       const meta = build(parent, "div", "run-meta");
-      build(meta, "small", "", "Seed " + data.seed);
+      if (data.seed != null) build(meta, "small", "", "Seed " + data.seed);
+      if (data.devices) build(meta, "small", "", data.devices + " workstations");
+      if (data.kind === "Metadata") build(meta, "small", "", "Metadata detectors");
       build(meta, "small", "", data.rows + " flows inspected");
       const count = data.alert_count ?? data.alerts.length;
       build(meta, "small", "", count === 1 ? "1 alert" : count + " alerts");

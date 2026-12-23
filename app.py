@@ -1,4 +1,8 @@
 import argparse
+import csv
+import gzip
+from functools import lru_cache
+from metadata import inspect_metadata, sample
 import io
 import secrets
 from history_store import analytics, history
@@ -27,6 +31,7 @@ STATIC = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
 WEB = Path(__file__).with_name("web")
+UPLOAD_SLOTS = BoundedSemaphore(2)
 STREAM_SLOTS = BoundedSemaphore(8)
 DEMO_SEED = 404
 DEMO_SECONDS = 32
@@ -39,9 +44,18 @@ def topology_node(entity):
     return "internal-services" if entity.startswith("internal-") else "external"
 
 
+@lru_cache(maxsize=20)
+def asset(name, modified, compressed):
+    data = (WEB / name).read_bytes()
+    return gzip.compress(data, compresslevel=4) if compressed else data
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
-    def respond(self, content, content_type, status=200, filename=None):
+    def respond(self, content, content_type, status=200, filename=None, compressed=False):
         self.send_response(status)
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Type", content_type)
@@ -58,36 +72,62 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": "Unknown route"}, 404)
         if self.headers.get_content_type() not in ("text/csv", "application/json"):
             return self.send_json({"error": "Choose CSV or JSON"}, 415)
+        if not UPLOAD_SLOTS.acquire(blocking=False):
+            return self.send_json({"error": "Analysis busy. Retry shortly."}, 503)
+        try:
+            self.connection.settimeout(30)
+            return self.analyze_upload()
+        finally:
+            UPLOAD_SLOTS.release()
+
+    def analyze_upload(self):
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 32_000_000:
                 return self.send_json({"error": "File limit is 32 MB"}, 413)
-            import pandas as pd
-            from analysis_engine import analyze
             body = self.rfile.read(size)
             if len(body) != size:
                 raise ValueError("Incomplete request")
-            if self.headers.get_content_type() == "text/csv":
-                frame = pd.read_csv(io.BytesIO(body), nrows=50001)
+            is_csv = self.headers.get_content_type() == "text/csv"
+            if is_csv:
+                reader = csv.DictReader(io.TextIOWrapper(io.BytesIO(body), encoding="utf-8-sig", newline=""))
+                fields = [key.strip() for key in reader.fieldnames or []]
+                if len(set(fields)) != len(fields):
+                    raise ValueError("Duplicate CSV fields")
+                reader.fieldnames = fields
+                if "second" in fields:
+                    from itertools import islice
+                    rows = list(islice(reader, 50001))
             else:
                 rows = json.loads(body)
                 if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
                     raise ValueError("Expected an array of flow objects")
                 if len(rows) > 50000:
                     raise ValueError("Maximum 50,000 rows")
-                from analysis_engine import FEATURES
+                fields = rows[0] if rows else {}
+            if "second" in fields:
+                result = inspect_metadata(rows, self.server.models)
+                result["run_id"] = history(result)
+                return self.send_json(result)
+            import pandas as pd
+            from analysis_engine import FEATURES, analyze
+            if is_csv:
+                frame = pd.read_csv(io.BytesIO(body), nrows=50001, usecols=lambda k: k.strip() in FEATURES)
+            else:
                 frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in FEATURES}
                                       for row in rows])
             result = analyze(frame)
         except (ImportError, FileNotFoundError):
             return self.send_json({"error": "Run the dataset setup in README.md first."}, 503)
-        except (ValueError, TypeError, OverflowError, RecursionError) as error:
+        except (csv.Error, ValueError, TypeError, OverflowError, RecursionError) as error:
             return self.send_json({"error": str(error)[:300]}, 400)
         result["run_id"] = history(dict(kind="Dataset", **result))
         self.send_json(result)
 
     def do_GET(self):
         request = urlsplit(self.path)
+        if request.path == "/api/metadata-sample":
+            return self.respond(json.dumps(sample()).encode(), "application/json", filename="simulated-flows.json")
         if request.path == "/api/model":
             try:
                 from analysis_engine import active_model
@@ -115,7 +155,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.send_json(json.loads((WEB.parent / "evaluation.json").read_text()))
         if request.path in STATIC:
             name, content_type = STATIC[request.path]
-            self.respond((WEB / name).read_bytes(), content_type)
+            compressed = "gzip" in [v.strip() for v in self.headers.get("Accept-Encoding", "").split(",")]
+            self.respond(asset(name, (WEB / name).stat().st_mtime_ns, compressed),
+                         content_type, compressed=compressed)
         elif request.path == "/api/scenarios":
             self.send_json({"scenarios": EXAMPLE, "nodes": NODES, "duration": DEMO_SECONDS})
         elif request.path == "/api/health":
@@ -216,7 +258,14 @@ def main():
     parser.add_argument("--open", action="store_true", help="Open the dashboard after startup")
     args = parser.parse_args()
     models = fit_models()
-    with ThreadingHTTPServer((args.host, args.port), DashboardHandler) as server:
+    try:
+        listener = ThreadingHTTPServer((args.host, args.port), DashboardHandler)
+    except OSError as error:
+        if not args.open or error.errno not in (48, 98, 10048):
+            raise
+        print("Port in use. Opening this version on a free local port.", flush=True)
+        listener = ThreadingHTTPServer((args.host, 0), DashboardHandler)
+    with listener as server:
         server.models = models
         print(f"SentinelFlow running at http://{args.host}:{server.server_port}", flush=True)
         if args.open:

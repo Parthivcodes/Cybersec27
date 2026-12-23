@@ -64,6 +64,32 @@ def active_model():
     return load_generation(stat.st_mtime_ns, stat.st_size)
 
 
+def validate_wednesday(path, friday, forest, isolation):
+    """Measure review rates, not class accuracy, on unfamiliar Wednesday traffic."""
+    known = pd.MultiIndex.from_frame(friday[FEATURES])
+    counts = {}
+    skipped = 0
+    for chunk in pd.read_csv(path, encoding="latin1", chunksize=25000,
+                             usecols=lambda c: c.strip() in FEATURES + ["Label"]):
+        chunk.columns = chunk.columns.str.strip()
+        values = clean(chunk)
+        values = values.loc[~pd.MultiIndex.from_frame(values).isin(known)]
+        skipped += len(chunk) - len(values)
+        if values.empty:
+            continue
+        classified = forest.predict(values) != "BENIGN"
+        unusual = isolation.predict(values) == -1
+        truth = chunk.loc[values.index, "Label"].str.strip()
+        for label in truth.unique():
+            mask = truth.to_numpy() == label
+            entry = counts.setdefault(label, dict(rows=0, classified=0, outliers=0, flagged=0))
+            entry["rows"] += int(mask.sum())
+            entry["classified"] += int(classified[mask].sum())
+            entry["outliers"] += int(unusual[mask].sum())
+            entry["flagged"] += int((classified | unusual)[mask].sum())
+    return dict(excluded=skipped, labels=counts)
+
+
 def train():
     parts = []
     for path in sorted(MODEL.parent.glob("Friday*.csv")):
@@ -97,6 +123,9 @@ def train():
     monday = MODEL.parent / "Monday-WorkingHours.pcap_ISCX.csv"
     if monday.exists():
         report["monday"] = validate_background(monday, x, forest, isolation)
+    wednesday = MODEL.parent / "Wednesday-workingHours.pcap_ISCX.csv"
+    if wednesday.exists():
+        report["wednesday"] = validate_wednesday(wednesday, data, forest, isolation)
     # Keep a small balanced replay sample separate from model training.
     replay_rows = test.assign(Label=truth).groupby("Label").sample(n=240, random_state=27)
     replay_rows = replay_rows.sample(frac=1, random_state=27).reset_index(drop=True)

@@ -104,26 +104,33 @@ export function results(output, d) {
       pct(m.false_positive_rate) + " classifier false positives · " +
       pct(m.review_rate) + " flagged including outliers");
   }
-  const bench = build(output, "section", "report-panel benchmark"),
-    intro = build(bench, "div", "");
-  build(intro, "small", "", "03  /  Recorded 23 Dec 2026");
-  build(intro, "h3", "", "Replay engine benchmark");
-  build(
-    intro,
-    "p",
-    "",
-    "32,775 records per run · 1,000 flows/s target · Windows, Python 3.12.6. Includes fixture generation, scoring and alert serialization. Excludes file inference, transport and rendering.",
-  );
+  if (d.wednesday) {
+    const section = build(output, "section", "report-panel");
+    build(section, "small", "", "03 / Wednesday capture");
+    build(section, "h3", "", "Review rates on a different day");
+    build(section, "p", "scope", "Each bar includes classifier alerts and outliers. The attack labels below were absent from training. A flag does not identify the correct attack type. Excluded " + fmt(d.wednesday.excluded) + " invalid or overlapping flows.");
+    Object.entries(d.wednesday.labels).forEach(([label, stats], i) => {
+      const row = build(section, "details", "class-row");
+      const head = build(row, "summary", "");
+      strip(head, label, pct(stats.flagged / stats.rows), stats.flagged / stats.rows, colors[i % colors.length]);
+      build(row, "p", "", fmt(stats.flagged) + " of " + fmt(stats.rows) + " flagged. Classifier alerts: " + fmt(stats.classified) + ". Outliers: " + fmt(stats.outliers) + ". These can overlap.");
+    });
+  }
+  const bench = build(output, "section", "report-panel benchmark");
+  const intro = build(bench, "div", "");
+  build(intro, "small", "", "04 / Recorded 24 Dec 2026");
+  build(intro, "h3", "", "109,789 simulated flows/s");
+  build(intro, "p", "", "167,382 flows across 25 combined and 25 normal runs on Windows 11, Python 3.12.10. Includes generation, detection and alert serialization. Excludes file inference, transport and rendering.");
   const chart = build(bench, "div", "runs");
-  [172455, 192234, 175458].forEach((v, i) =>
-    strip(chart, "Run 0" + (i + 1), fmt(v) + " flows/s", v / 200000, colors[i]),
+  [0.28, 0.56, 0.76].forEach((v, i) =>
+    strip(chart, ["p50", "p95", "p99"][i] + " detection + JSON", v + " ms", v, colors[i]),
   );
 }
 export function archive(output, runs) {
   const panel = build(document.createDocumentFragment(), "div", "gauges archive");
   document.querySelector("#filters").before(panel);
   ["Replay", "Blind replay", "Dataset", "Dataset replay"].forEach((k, i) => {
-    const count = runs.filter((r) => r.kind === k).length;
+    const count = runs.filter((r) => r.kind === k || (k === "Dataset" && r.kind === "Metadata")).length;
     gauge(panel, ["Replays", "Blind replays", "File analyses", "CIC replays"][i], count, count / runs.length, i);
   });
 }

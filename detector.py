@@ -65,7 +65,7 @@ def extract_features(current, history):
 
     appearances = defaultdict(dict)
     for time, batch in history:
-        pairs = {(flow.source, flow.destination, flow.endpoint): flow.bytes_out for flow in batch}
+        pairs = {(flow.source, flow.destination, flow.endpoint): flow.bytes_out for flow in batch if flow.destination == "external"}
         for pair, size in pairs.items():
             appearances[pair][time] = size
     for flow in current:
@@ -136,6 +136,8 @@ class Detector:
         self.seen = set()
 
     def update(self, second, flows):
+        while self.history and second - self.history[0][0] >= WINDOW_SECONDS:
+            self.history.popleft()
         self.history.append((second, flows))
         alerts = []
         for evidence in extract_features(flows, self.history):

@@ -17,7 +17,7 @@ What can a security analyst learn from a one-way copy of network traffic? Sentin
 The replay uses Python 3.10+ and the included browser bundles. No dataset, npm install or cloud account is needed for the replay.
 
 ```sh
-git clone https://github.com/Parthivcodes/Cybersec27.git
+git clone --branch integration/cic-ui https://github.com/Parthivcodes/Cybersec27.git
 cd Cybersec27
 python app.py
 ```
@@ -117,7 +117,7 @@ Run from the project directory with Python 3.12. Keep the generated data directo
     python analysis_engine.py
     python app.py --open
 
-The downloader retrieves three Friday CSVs and one Monday validation CSV (about 389 MB total) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
+The downloader retrieves three Friday CSVs plus Monday and Wednesday validation CSVs (about 615 MB total, Python 3.12 recommended, SHA-256 checked) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
 
 Choose Analyze file. Supply a CSV or JSON array of objects with the eight numeric CICFlowMeter fields shown on screen. Keep original units including microseconds for duration and inter-arrival time. The limit is 32 MB and 50,000 records. Labels are ignored at inference. Invalid numeric rows are skipped. Only load locally trained model files.
 
@@ -138,7 +138,7 @@ python benchmark.py
 
 Four tests cover 84 held-out replays, HTTP behavior and streaming. The fixture checks require correct positive alerts within six simulated seconds of onset. HTTP tests write local history, so use a disposable copy to preserve prior runs.
 
-On 24 December 2026, Windows with Python 3.12.6 processed **32,775 records at 170,669 flows/s** in one local benchmark run. The longest timed batch took 0.74 ms. The engineering target is 1,000 flows/s. This short unpaced benchmark includes fixture generation, scoring and alert serialization. It excludes rendering, network delivery and file inference. High-volume benign fixtures have produced false flood alerts. Sustained performance and detection quality under changing load need separate validation.
+On 24 December 2026, Windows 11 with Python 3.12.10 on Intel64 Family 6 Model 186 processed **167,382 records at 109,789 flows/s** across 25 mixed and 25 benign synthetic runs. The benchmark uses 4 to 8 workstations and 100 background flows per tick. All 150 expected alerts appeared without extra alerts. Generation is included in throughput. Batch detection plus JSON serialization took 0.28 ms at p50, 0.56 ms at p95 and 0.76 ms at p99. This short, unpaced test excludes transport, browser rendering and CIC inference.
 
 ## Repository guide
 
@@ -184,3 +184,16 @@ Completed uploads and replays include run_id. GET /api/history/{id} opens a save
 ## Classifier evidence
 
 For each of the first 30 review examples in a batch, the backend follows each Random Forest decision path. It assigns changes in the predicted class score to the feature at each split, then averages across trees. The baseline plus the signed contributions reconstructs the classifier score. The evidence lists the strongest changes in percentage points for positive predictions. These describe model behavior and do not establish causality. Anomaly-only findings use the normal medians for context.
+
+
+## Combined replay and metadata files
+
+Double-click Start-SentinelFlow.cmd on Windows. When port 8787 is busy the launcher opens the new version on a free port. Keep the local terminal open. This single-user service stores the last 100 investigations without authentication. Keep it bound to loopback.
+
+Select Combined anomalies and choose 4 to 8 workstations. The replay API accepts scenario=mixed and devices=4..8. On smaller networks several signals can share a device. The count applies to simulations only.
+
+In Analyze file, download the simulated JSON sample and upload it to exercise all six detectors without a trained CIC model. For your own passive metadata supply a CSV or JSON array with exactly the sample fields. Use unique string IDs, integer seconds in ascending order, nonnegative byte counts and request counts, boolean flags, DNS entropy in bits per character and packet size spread in bytes. Use endpoint dns or tls for the corresponding evidence and destination external for the beacon detector. These conventions require preprocessing with a compatible exporter. The detector groups by second and reports each class once per entity. History retains the first 30 alerts and the total. Never upload sensitive identifiers to a shared instance.
+
+## Cross-day check
+
+Wednesday evaluation excludes invalid records and feature vectors overlapping the cleaned Friday pool. Its unseen attack classes are evaluated for the fraction flagged by either model. Only 1 of 5,790 Slowloris flows triggered review. This limits claims about generalization. Wednesday does not validate all six simulated signatures. See evaluation.json for the complete breakdown. Retraining replaces the local report and model together with a matching generation ID.

@@ -13,7 +13,7 @@
     <main class="wrap workspace" id="report">
       <div class="heading">
         <div>
-          <small id="category">CIC-IDS2017 / File analysis</small>
+          <small id="category">CIC-IDS2017 or passive metadata</small>
           <h1 id="title"></h1>
         </div>
         <button hidden class="pill" id="print">Print / save PDF</button>
@@ -26,12 +26,15 @@
         /></label>
         <div>
           <small>Input schema &nbsp; / &nbsp; 08 fields</small>
-          <h2>Required flow fields</h2>
+          <h2>Required CIC flow fields</h2>
           <p>
             Keep duration and inter-arrival time in microseconds. Use a JSON array of objects or a CSV with
             headers.
           </p>
           <div id="fields"></div>
+          <p>For all six detectors, use time-ordered metadata instead.
+            <a class="textlink" href="/api/metadata-sample" download>Download simulated JSON sample</a>
+          </p>
           <button class="pill">Analyze flows <i data-icon="arrow"></i></button>
         </div>
       </form>
@@ -48,6 +51,7 @@
           <option>Blind replay</option>
           <option>Dataset replay</option>
           <option>Dataset</option>
+          <option>Metadata</option>
         </select>
       </div>
       <p role="status" id="status"></p>

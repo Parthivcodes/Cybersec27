@@ -84,7 +84,7 @@
   ],
   "anomaly_rate": 0.01792,
   "validation": "Friday stratified holdout, seed 27",
-  "generation": "562d1c1acd6d4f45b36e9064cc3598ad",
+  "generation": "f5a8d1f7e9b34fd3a08d7c0b3610f5ac",
   "monday": {
     "rows": 521116,
     "excluded_overlap": 8787,
@@ -93,5 +93,46 @@
     "flagged": 7420,
     "false_positive_rate": 0.0016503043468248913,
     "review_rate": 0.014238672387721736
+  },
+  "wednesday": {
+    "excluded": 172858,
+    "labels": {
+      "BENIGN": {
+        "rows": 320387,
+        "classified": 404,
+        "outliers": 6441,
+        "flagged": 6844
+      },
+      "DoS slowloris": {
+        "rows": 5790,
+        "classified": 1,
+        "outliers": 0,
+        "flagged": 1
+      },
+      "DoS Slowhttptest": {
+        "rows": 5491,
+        "classified": 2,
+        "outliers": 0,
+        "flagged": 2
+      },
+      "DoS Hulk": {
+        "rows": 177886,
+        "classified": 2932,
+        "outliers": 8,
+        "flagged": 2940
+      },
+      "DoS GoldenEye": {
+        "rows": 10280,
+        "classified": 0,
+        "outliers": 99,
+        "flagged": 99
+      },
+      "Heartbleed": {
+        "rows": 11,
+        "classified": 0,
+        "outliers": 11,
+        "flagged": 11
+      }
+    }
   }
 }

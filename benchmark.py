@@ -1,5 +1,9 @@
 import argparse
 import json
+import platform
+from statistics import quantiles
+from collections import Counter
+from fixtures import LABELS
 from time import perf_counter
 
 from detector import Detector, fit_models
@@ -12,22 +16,35 @@ def main():
     args = parser.parse_args()
     models = fit_models()
     flows_processed = 0
-    longest_batch = 0.0
+    times = []
+    missed = Counter()
+    unexpected = Counter()
     start = perf_counter()
-    for seed in range(500, 510):
+    for seed in range(500, 550):
+        scenario = "mixed" if seed % 2 else "normal"
+        expected = Counter(LABELS.keys() if scenario == "mixed" else ())
+        observed = Counter()
         detector = Detector(models)
-        for second, flows in replay("recon", seed, background=100):
+        for second, flows in replay(scenario, seed, background=100, devices=4 + seed % 5):
             batch_start = perf_counter()
             alerts = detector.update(second, flows)
             json.dumps(alerts)
-            longest_batch = max(longest_batch, perf_counter() - batch_start)
+            times.append((perf_counter() - batch_start) * 1000)
+            observed.update(a["threat_class"] for a in alerts)
             flows_processed += len(flows)
+        missed.update(expected - observed)
+        unexpected.update(observed - expected)
     elapsed = perf_counter() - start
     throughput = flows_processed / elapsed
     print(f"Flow records: {flows_processed:,} | Measured time: {elapsed:.3f}s")
-    print(f"Average: {throughput:,.0f} flows/s | Longest batch: {longest_batch * 1000:.2f}ms")
+    q = quantiles(times, n=100)
+    print(platform.platform(), platform.processor(), platform.python_version())
+    print("25 mixed + 25 normal simulated runs, 4-8 devices, 100 background flows/tick")
+    print(f"Average: {throughput:,.0f} flows/s including generation")
+    print(f"Detection + alert JSON ms p50={q[49]:.2f} p95={q[94]:.2f} p99={q[98]:.2f} max={max(times):.2f}")
+    print("Missed", dict(missed), "Unexpected", dict(unexpected))
     print(f"Target: {args.target:,} flows/s | {'PASS' if throughput >= args.target else 'FAIL'}")
-    return int(throughput < args.target)
+    return int(throughput < args.target or bool(missed or unexpected))
 
 
 if __name__ == "__main__":
