@@ -1,60 +1,114 @@
+<div align="center">
+
 # SentinelFlow
 
-SentinelFlow is a passive network detection prototype for Hackathrone MSU 26–27, problem P15. It replays fictional one-way IP flow metadata, scores detection signals as the replay arrives, and streams structured alerts to a browser dashboard.
+**HACK A THRONE 2027 · P15 · AI-Based Detection of Cyber Threats in Unidirectional IP Traffic**
 
-## Start the demo
+[Start locally](#start-locally) · [Threat signatures](#threat-signatures) · [Model results](#model-results) · [Verification](#verification) · [Demo script](WALKTHROUGH.md)
 
-Use Python 3.10 or newer. The simulation uses standard Python. The file analyzer requires the setup below.
+![SentinelFlow's orbital landing page](docs/ui/home.jpg)
 
-    python app.py
+</div>
 
-Open [the landing page](http://127.0.0.1:8787) and select **Launch console**, or go directly to [the replay console](http://127.0.0.1:8787/lab). Choose **Network reconnaissance**, select **4×**, and press **Start replay**. Workstation 7 is highlighted when the backend sees its destination and service count spike. After completion, choose **Inspect node** to revisit the alert second. The **Normal activity** replay gives you a baseline for comparison.
+What can a security analyst learn from a one-way copy of network traffic? SentinelFlow turns simulated IP flow records into **time-stamped alerts with evidence**. The monitor never probes a device, completes a handshake, sends a mitigation command or decrypts a payload.
 
-Drag the topology or focus it and use the arrow keys. Use the zoom controls, Home to reset and Escape to leave the expanded view. The timeline changes the displayed connections while the counters summarize the run. Investigations supports filtering, JSON export and printing. The landing page uses illustrative previews. The console uses replay events. Artwork and the Manrope font are embedded in the stylesheet for offline use. See [the font license](web/Manrope-LICENSE.txt).
+## Start locally
 
-Each replay runs for 32 simulated seconds. Multiple replays use independent detector state. The server binds to localhost by default and serves only the dashboard and its API routes.
+The replay uses Python 3.10+ and the included browser bundles. No dataset, npm install or cloud account is needed for the replay.
 
-## Processing pipeline
+```sh
+git clone https://github.com/Parthivcodes/Cybersec27.git
+cd Cybersec27
+python app.py
+```
 
-1. **Read-only replay.** The fixtures produce records with fictional flow identifiers, devices, counts, timing, byte sizes, and DNS or encrypted-session metadata. The application neither generates network traffic for the scenarios nor contacts observed devices.
-2. **Feature extraction.** Traffic is processed in one-second batches as it arrives. Most features use the current batch. Beacon detection uses a rolling seven-second history.
-3. **Model inference.** Each threat category gets a fitted binary scoring model. Training uses normal replays and labeled positive scenarios across 24 deterministic seeds. A high-background reference and the typical positive peak are fitted in log space. A logistic mapping converts relative distance to a model score. The score is synthetic-data confidence, and the alert threshold is 0.65.
-4. **Alert delivery.** A qualifying detection produces one alert per category and entity per replay. Server-Sent Events deliver graph activity, counters, and evidence as the backend processes each batch. The dashboard draws the same activity in a rotatable perspective view.
+Open [SentinelFlow](http://127.0.0.1:8787/) or [start the reconnaissance demo](http://127.0.0.1:8787/lab?demo=recon). On Windows, use `py -3.12 app.py` if the default Python command opens the Microsoft Store. The [Windows launcher](Start-SentinelFlow.cmd) expects a working `python` command.
 
-| Scenario | Evidence displayed |
+### Investigate a replay
+
+1. In **Replay console**, run *Normal activity* at 4× to see a baseline. Then run *Network reconnaissance*.
+2. Watch Workstation 7 turn red. The alert explains how many destination and service pairs the detector saw in one second.
+3. After the run, select the red volume bar or **Inspect node**. The map shows connections at that second. The counters summarize the entire run.
+4. Open **Investigations** to filter completed runs, expand the evidence or export JSON and PDF. Try *Blind detection* to hide the scenario until completion.
+
+![Console with Workstation 7 highlighted and the corresponding volume bar selected](docs/ui/console.jpg)
+
+<details>
+<summary><b>Expand the 3D map and investigation history</b></summary>
+
+Drag the scene or focus the map and use the arrow keys. Zoom with the controls, press Home to reset, and press Escape to leave the expanded view. The node selector provides a text view of connections.
+
+![Expanded 3D topology showing connections at the alert second](docs/ui/expanded.jpg)
+
+![Local archive filtered to replays, with a saved alert expanded](docs/ui/archive.jpg)
+
+Each run covers 32 simulated seconds. Only the active browser session holds the per-second frames. SQLite retains up to 100 completed summaries, including up to 30 flagged examples per upload.
+
+</details>
+
+## Threat signatures
+
+<table>
+<tr><td width="49%">
+<img src="docs/ui/signatures.gif" alt="Animated illustrations of requests converging, periodic beacons, DNS entropy, session fingerprints, scanning and outbound transfer">
+</td><td>
+
+| Replay | Evidence |
 | --- | --- |
-| Traffic flood | Requests per second and distinct sources targeting a service |
-| Repeated beaconing | Repeated observations, cadence, and stability of timing and recorded byte sizes |
-| Suspicious DNS activity | Query-name length, entropy, and uncommon record-type counts |
-| Suspicious encrypted session | Uncommon fingerprint and repeated packet-size metadata from simulated records |
-| Network reconnaissance | Count of distinct destination and service pairs |
-| Possible data exfiltration | Outbound bytes and outbound-to-inbound ratio |
+| Traffic flood | Request rate and distinct sources |
+| Repeated beaconing | Cadence and byte-size variation |
+| Suspicious DNS | Query length, entropy and uncommon types |
+| Encrypted session | Fingerprint rarity and repeated packet sizes |
+| Reconnaissance | Destination and service fan-out |
+| Possible exfiltration | Outbound bytes and traffic asymmetry |
 
-Alerts contain a replay timestamp in seconds, flow ID, category, entity, severity, model confidence, and the evidence observations used to explain the score. The input reads metadata and performs no payload decryption. Future validation with labeled real-world flow data is required before interpreting these signals as production detection accuracy.
+</td></tr>
+</table>
 
-## Verify the implementation
+The illustrations explain patterns. The console draws its links from the replay stream. Globe arcs do not identify actual network locations.
 
-    python -m unittest discover -s tests -v
-    python benchmark.py
+<details>
+<summary><b>How a flow becomes an alert</b></summary>
 
-The automated suite tests 84 held-out replays across seven scenarios, checks alert evidence and time to detection, and verifies the HTTP endpoints and complete event stream. In the positive fixture tests, the detector must identify the expected device and category within six simulated seconds of onset.
+![The one-way mirror stage in the interactive pipeline](docs/ui/pipe0.jpg)
 
-The benchmark targets **1,000 flow records per second**. It measures fixture ingestion, feature extraction, scoring, and alert serialization with playback delays disabled. On the development machine, 32,775 records were processed at approximately **100,519 flows/s**, with a **1.01 ms** longest measured processing batch. These are local engine measurements. Browser rendering and network transport are outside this benchmark.
+```mermaid
+flowchart LR
+  A[Simulated flows] --> B[One-second batches]
+  B --> C[Feature windows]
+  C --> D[Six fitted scores]
+  D --> E[Alert and evidence]
+  E --> F[Browser via SSE]
+  G[Local CSV or JSON] --> H[Random Forest and Isolation Forest]
+  H --> I[File report]
+  I --> J[(Local history)]
+  E --> J
+```
 
-## Repository map
+[fixtures.py](fixtures.py) supplies fictional records. [detector.py](detector.py) fits six scoring models across 24 deterministic seeds. Each compares a log-transformed feature with a normal reference and a typical positive peak. Beaconing uses seven seconds of history. A score of 0.65 can trigger one alert per category and entity per run.
 
-| File | Role |
-| --- | --- |
-| app.py | Local HTTP server and replay event stream |
-| fixtures.py | Labeled simulated flow records |
-| detector.py | Feature extraction, model fitting, and alerts |
-| benchmark.py | Local throughput and processing latency |
-| web/ | Scrollable dashboard and interactive 3D topology |
-| tests/ | Held-out detector and HTTP checks |
-| WALKTHROUGH.md | Recording script and cues |
+An alert records relative time, a contributing flow ID, class, device, severity, score and observations. Scores describe simulated patterns and have no real-world probability calibration.
 
+</details>
 
-## CIC-IDS2017 file analysis
+## Model results
+
+SentinelFlow has two distinct evaluation paths.
+
+| Path | Data | How to interpret it |
+| --- | --- | --- |
+| Streaming replay | Six simulated threat classes and a normal baseline | Held-out fixture tests check timing, device and evidence. |
+| Offline analysis | CIC-IDS2017 Friday captures | The classifier achieved **99.78% accuracy** over 13,197 test rows from the same captures as training. Related sessions may cross the split. |
+
+The offline result applies to four labels only. Isolation Forest also flags unusual rows, including some benign ones. See the [evaluation data](evaluation.json) and [audit limitations](PROJECT_CONTEXT.md) before interpreting results on other networks.
+
+[![Model results with accuracy, macro metrics, confusion matrix and benchmark](docs/ui/model.jpg)](evaluation.json)
+
+<details>
+<summary><b>Set up optional file analysis with Python 3.12</b></summary>
+
+![File upload and the eight required numeric flow fields](docs/ui/analyze.jpg)
+
 
 Run from the project directory with Python 3.12. Keep the generated data directory local.
 
@@ -71,9 +125,33 @@ The offline analyzer uses a 64-tree Random Forest with balanced class weights fo
 
 Training removes repeated feature vectors and conflicting labels, samples up to 25,000 flows per class, and holds out 25% by stratified random split with seed 27. Related sessions may span both splits. Results in evaluation.json describe the same Friday captures. The performance page reports classifier metrics and the benign outlier rate separately.
 
-Blind detection selects a hidden scenario and seed and reveals the scenario after completion. Investigations stores the latest 100 completed run summaries in local SQLite, including up to 30 flagged examples per upload. Print / save PDF expands report details automatically. Run on localhost for single-user use.
+Training replaces the local model and regenerates evaluation.json. Keep trusted model artifacts, investigation data and uploads local. Use this prototype on localhost for a single user.
 
-## Frontend development
+</details>
+
+## Verification
+
+```sh
+python -m unittest discover -s tests -v
+python benchmark.py
+```
+
+Four tests cover 84 held-out replays, HTTP behavior and streaming. The fixture checks require correct positive alerts within six simulated seconds of onset. HTTP tests write local history, so use a disposable copy to preserve prior runs.
+
+On 24 December 2026, Windows with Python 3.12.6 processed **32,775 records at 170,669 flows/s** in one local benchmark run. The longest timed batch took 0.74 ms. The engineering target is 1,000 flows/s. This short unpaced benchmark includes fixture generation, scoring and alert serialization. It excludes rendering, network delivery and file inference. High-volume benign fixtures have produced false flood alerts. Sustained performance and detection quality under changing load need separate validation.
+
+## Repository guide
+
+| Area | Entry points |
+| --- | --- |
+| Server and streaming | [HTTP and SSE](app.py) · [SQLite summaries](history_store.py) |
+| Detection | [Replay fixtures](fixtures.py) · [Scoring](detector.py) · [Offline models](analysis_engine.py) |
+| Visualization | [Orbital scene](web/src/orbit.js) · [Signature illustrations](web/src/scenes.js) · [Topology](web/src/network.js) |
+| Analyst tools | [Console](web/src/console.js) · [Telemetry](web/src/telemetry.js) · [Reports](web/src/reports.js) |
+| Validation | [Tests](tests/test_sentinelflow.py) · [Benchmark](benchmark.py) · [Project context](PROJECT_CONTEXT.md) |
+
+<details>
+<summary><b>Frontend build, rendering fallbacks and credits</b></summary>
 
 The Python server uses the bundled frontend directly. The landing page and dashboard work without a CDN. Node.js is needed only to rebuild the bundles. Edit the HTML files and the modules in [web/src](web/src). Then run these commands from the project root.
 
@@ -86,3 +164,5 @@ The build writes app.js, tools.js, styles.css and THIRD_PARTY.txt under web. Kee
 Three.js renders the planet, sensor and interactive network with WebGL 2. Motion handles entrances and transitions. The landing page pause control stops ambient motion. Reduced motion follows the browser preference. Without WebGL, a static orbital background and Canvas topology remain available. The sensor is a visual explanation of read-only ingest. Globe paths and preview nodes do not represent observed IP locations. Only the console receives replay events. After playback, select a flow-volume bar to inspect connections and source counts for that second.
 
 The Earth day, night and cloud maps are by [Solar System Scope](https://www.solarsystemscope.com/textures/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The shader combines and recolors them for the orbital scene. See [library notices](web/THIRD_PARTY.txt) and [Manrope's license](web/Manrope-LICENSE.txt).
+
+</details>

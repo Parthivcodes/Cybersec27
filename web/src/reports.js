@@ -1,0 +1,146 @@
+export function build(parent, tag, cls, text) {
+  const n = document.createElement(tag);
+  n.className = cls;
+  if (text != null) n.textContent = text;
+  parent.append(n);
+  return n;
+}
+const fmt = (n) => n.toLocaleString(),
+  pct = (n) => (100 * n).toFixed(2) + "%";
+const colors = ["#94c4ff", "#95efd9", "#baaaff", "#ff9baf"];
+export function gauge(parent, label, value, ratio, i = 0) {
+  const tile = build(parent, "article", "gauge");
+  tile.style.setProperty("--tint", colors[i % 4]);
+  tile.style.setProperty("--delay", i * 0.08 + "s");
+  const face = build(tile, "div", "dial");
+  face.innerHTML =
+    '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43"/><circle cx="50" cy="50" r="43" pathLength="100" stroke-dasharray="' +
+    100 * ratio +
+    ' 100"/><circle cx="50" cy="50" r="33" pathLength="100" stroke-dasharray=".65 2.475"/></svg>';
+  const info = build(tile, "div", "gauge-text");
+  build(info, "small", "", label);
+  build(info, "strong", "", value);
+}
+export function strip(parent, label, value, ratio, color) {
+  const row = build(parent, "div", "measure");
+  build(row, "span", "", label);
+  build(row, "b", "", value);
+  row.style.setProperty("--size", ratio * 100 + "%");
+  row.style.setProperty("--tint", color);
+}
+export function results(output, d) {
+  const top = build(output, "section", "overview");
+  const dial = build(top, "div", "gauges");
+  gauge(dial, "Accuracy", pct(d.metrics.accuracy), d.metrics.accuracy);
+  ["precision", "recall", "f1-score"].forEach((key, i) =>
+    gauge(
+      dial,
+      "Macro " + (i === 2 ? "F1" : key),
+      pct(d.metrics["macro avg"][key]),
+      d.metrics["macro avg"][key],
+      i + 1,
+    ),
+  );
+  build(
+    top,
+    "p",
+    "scope",
+    "Random Forest · " +
+      fmt(d.train) +
+      " training flows  /  " +
+      fmt(d.test) +
+      " test flows. Both sets come from the same Friday captures. Performance on other networks is unknown.",
+  );
+  const pair = build(output, "div", "comparison");
+  const matrix = build(pair, "section", "report-panel");
+  build(matrix, "small", "", "01  /  Classification");
+  build(matrix, "h3", "", "Confusion matrix");
+  build(matrix, "p", "", "Rows show actual labels. Columns show predictions.");
+  const table = build(matrix, "table", "heat");
+  const header = table.insertRow();
+  for (const label of ["Actual", ...d.labels]) build(header, "th", "", label);
+  const hint = build(matrix, "output", "hint", "Select a cell to inspect its share of the actual class.");
+  d.matrix.forEach((row, i) => {
+    const tr = table.insertRow();
+    build(tr, "th", "", d.labels[i]);
+    const sum = row.reduce((x, y) => x + y, 0);
+    row.forEach((n, j) => {
+      const btn = build(tr.insertCell(), "button", "cell", fmt(n));
+      const color = i === j ? "93,169,255" : "255,130,149";
+      btn.style.background =
+        "rgba(" + color + "," + (n ? 0.13 + 0.52 * Math.pow(n / sum, 0.32) : 0.025) + ")";
+      const msg =
+        d.labels[i] + " → " + d.labels[j] + " · " + fmt(n) + " of " + fmt(sum) + " (" + pct(n / sum) + ")";
+      btn.setAttribute("aria-label", msg);
+      btn.onfocus = btn.onmouseenter = btn.onclick = () => (hint.textContent = msg);
+    });
+  });
+  const classes = build(pair, "section", "report-panel");
+  build(classes, "small", "", "02  /  Per-class metrics");
+  build(classes, "h3", "", "Scores by class");
+  build(classes, "p", "", "Select a label for precision, recall and test support.");
+  d.labels.forEach((name, i) => {
+    const m = d.metrics[name],
+      box = build(classes, "details", "class-row");
+    const head = build(box, "summary", "");
+    strip(head, name, pct(m["f1-score"]) + " F1", m["f1-score"], colors[i]);
+    build(
+      box,
+      "p",
+      "",
+      "Precision " + pct(m.precision) + " · Recall " + pct(m.recall) + " · " + fmt(m.support) + " flows",
+    );
+  });
+  build(
+    classes,
+    "p",
+    "scope",
+    "Isolation Forest flagged " + pct(d.anomaly_rate) + " of held-out benign flows as outliers.",
+  );
+  const bench = build(output, "section", "report-panel benchmark"),
+    intro = build(bench, "div", "");
+  build(intro, "small", "", "03  /  Recorded 23 Dec 2026");
+  build(intro, "h3", "", "Replay engine benchmark");
+  build(
+    intro,
+    "p",
+    "",
+    "32,775 records per run · 1,000 flows/s target · Windows, Python 3.12.6. Includes fixture generation, scoring and alert serialization. Excludes file inference, transport and rendering.",
+  );
+  const chart = build(bench, "div", "runs");
+  [172455, 192234, 175458].forEach((v, i) =>
+    strip(chart, "Run 0" + (i + 1), fmt(v) + " flows/s", v / 200000, colors[i]),
+  );
+}
+export function archive(output, runs) {
+  const panel = build(document.createDocumentFragment(), "div", "gauges archive");
+  document.querySelector("#filters").before(panel);
+  ["Replay", "Blind replay", "Dataset"].forEach((k, i) => {
+    const count = runs.filter((r) => r.kind === k).length;
+    gauge(panel, ["Replays", "Blind replays", "File analyses"][i], count, count / runs.length, i);
+  });
+}
+export function fileStats(parent, d) {
+  const row = build(parent, "div", "file-summary");
+  gauge(row, "Flagged", fmt(d.flagged) + " / " + fmt(d.rows), d.flagged / d.rows, 3);
+  const chart = build(row, "div", "distribution");
+  Object.entries(d.counts).forEach(([key, n], i) =>
+    strip(chart, key, fmt(n) + " · " + pct(n / d.rows), n / d.rows, colors[i % 4]),
+  );
+}
+export function runHeader(box, run) {
+  const summary = box.querySelector("summary");
+  summary.replaceChildren();
+  build(summary, "small", "run-id", "#" + String(run.id).padStart(3, "0"));
+  const title = build(summary, "span", "record-name");
+  build(title, "b", "", run.scenario || "File analysis");
+  build(title, "small", "", run.kind + " · " + run.created + " UTC");
+  build(summary, "span", "record-count", fmt(run.rows) + " flows");
+  const n = run.alerts ? run.alerts.length : run.flagged;
+  build(
+    summary,
+    "span",
+    n ? "record-flag" : "record-clear",
+    n ? (run.alerts ? n + (n === 1 ? " alert" : " alerts") : n + " flagged") : "Clear",
+  );
+}

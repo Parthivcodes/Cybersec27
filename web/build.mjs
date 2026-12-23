@@ -22,7 +22,11 @@ const notices = await Promise.all(
 await writeFile("THIRD_PARTY.txt", notices.join("\n\n"));
 await writeFile(
   "styles.css",
-  (await Promise.all(["base", "experience", "assets"].map((key) => readFile("src/" + key + ".css", "utf8"))))
+  (
+    await Promise.all(
+      ["base", "experience", "studio", "assets"].map((key) => readFile("src/" + key + ".css", "utf8")),
+    )
+  )
     .join("\n")
     .trimEnd() + "\n",
 );

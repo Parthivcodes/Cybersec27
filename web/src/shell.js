@@ -1,3 +1,4 @@
+import { results, archive, fileStats, runHeader, build } from "./reports.js";
 import { animate, stagger } from "motion";
 const quiet = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const paths = {
@@ -42,6 +43,10 @@ ${home ? '<a class="pill" href="/lab">Launch console ' + icon("arrow") + "</a>" 
 </div>`;
 if (!home) {
   document.body.classList.add("ops");
+  document.querySelector("nav").insertAdjacentHTML("beforebegin", "<small class=nav-label>Workspace</small>");
+  document
+    .querySelector(".local")
+    .insertAdjacentHTML("beforebegin", "<a class=return-home href=/>← &nbsp; Back to overview</a>");
   document
     .querySelectorAll("nav a")
     .forEach((el, i) => el.insertAdjacentHTML("afterbegin", icon(["pulse", "upload", "layers", "scan"][i])));
@@ -75,6 +80,7 @@ document.querySelectorAll("[data-icon]").forEach((el) => (el.innerHTML = icon(el
 
 if (document.querySelector("#report")) {
   const page = location.pathname.slice(1);
+  document.body.dataset.view = page;
   const titles = {
     analyze: "Analyze network flows",
     history: "Investigation history",
@@ -105,24 +111,22 @@ if (document.querySelector("#report")) {
   }
   function report(parent, data) {
     if (data.alerts) {
-      add(parent, "h3", data.scenario + " · " + data.rows + " flows · " + data.alerts.length + " alerts");
+      const meta = build(parent, "div", "run-meta");
+      build(meta, "small", "", "Seed " + data.seed);
+      build(meta, "small", "", data.rows + " flows inspected");
+      build(meta, "small", "", data.alerts.length === 1 ? "1 alert" : data.alerts.length + " alerts");
       for (const alert of data.alerts) {
-        details(parent, alert.label + " · " + alert.entity + " · " + alert.severity, [
+        const record = details(parent, alert.label + " · " + alert.entity + " · " + alert.severity, [
           alert.flow_id + " · t+" + alert.timestamp + "s · " + percent(alert.confidence),
           ...alert.evidence,
         ]);
+        record.open = true;
       }
       return;
     }
     add(parent, "h3", data.flagged + " flagged / " + data.rows + " valid flows");
     add(parent, "p", data.skipped + " skipped · " + data.anomalies + " baseline outliers");
-    const grid = add(parent, "div", "");
-    grid.className = "pipeline-grid";
-    for (const [name, count] of Object.entries(data.counts)) {
-      const card = add(grid, "article", "");
-      add(card, "p", name);
-      add(card, "h2", count.toLocaleString());
-    }
+    fileStats(parent, data);
     add(
       parent,
       "p",
@@ -142,50 +146,6 @@ if (document.querySelector("#report")) {
       );
     }
   }
-  function performanceReport(data) {
-    add(
-      output,
-      "h3",
-      percent(data.metrics.accuracy) + " accuracy · " + data.test.toLocaleString() + " test flows",
-    );
-    add(
-      output,
-      "p",
-      "Friday captures · " +
-        data.train.toLocaleString() +
-        " training rows · stratified holdout from the same captures. Performance on other networks is unknown.",
-    );
-    const grid = add(output, "div", "");
-    grid.className = "pipeline-grid";
-    for (const key of ["precision", "recall", "f1-score"]) {
-      const card = add(grid, "article", "");
-      add(card, "p", "Macro " + key);
-      const value = data.metrics["macro avg"][key];
-      const title = add(card, "h2", percent(value));
-      const bar = add(card, "div", "");
-      bar.className = "score-line";
-      bar.style.width = value * 100 + "%";
-      if (!quiet) animate(0, value, { duration: 0.9, onUpdate: (v) => (title.textContent = percent(v)) });
-    }
-    add(output, "h3", "Confusion matrix");
-    add(output, "p", "Rows show actual labels. Columns show predicted labels.");
-    const table = add(output, "table", "");
-    const head = add(table, "tr", "");
-    for (const label of ["Actual", ...data.labels]) add(head, "th", label);
-    data.matrix.forEach((row, index) => {
-      const line = add(table, "tr", "");
-      add(line, "th", data.labels[index]);
-      row.forEach((value, column) => {
-        const cell = add(line, "td", value);
-        if (column === index) cell.className = "correct";
-      });
-    });
-    add(
-      output,
-      "p",
-      "Isolation Forest flagged " + percent(data.anomaly_rate) + " of held-out benign flows as outliers.",
-    );
-  }
   async function request(url, options) {
     const response = await fetch(url, options);
     const data = await response.json();
@@ -199,6 +159,8 @@ if (document.querySelector("#report")) {
     output.replaceChildren();
     printButton.hidden = true;
     button.disabled = true;
+    input.disabled = true;
+    upload.classList.add("busy");
     statusLine.textContent = "Analyzing flows…";
     try {
       const type = file.name.toLowerCase().endsWith(".json") ? "application/json" : "text/csv";
@@ -214,15 +176,23 @@ if (document.querySelector("#report")) {
       statusLine.textContent = error.message;
     } finally {
       button.disabled = false;
+      input.disabled = false;
+      upload.classList.remove("busy");
     }
   };
   async function init() {
     if (page === "history") {
       const runs = await request("/api/history");
       document.querySelector("#category").textContent = "Local history / Latest 100";
-      if (!runs.length) statusLine.textContent = "Complete a replay or analyze a file to see it here.";
+      if (!runs.length) {
+        statusLine.className = "blank";
+        statusLine.innerHTML =
+          icon("layers") +
+          "<strong>No saved investigations</strong>Complete a replay or analyze a file to see it here.<a href=/lab>Open console ↗</a>";
+      }
       for (const run of runs) {
         const box = details(output, "#" + run.id + " · " + run.kind + " · " + run.created + " UTC", []);
+        runHeader(box, run);
         report(box, run);
         const download = add(box, "button", "Export JSON ↓");
         download.className = "textlink";
@@ -252,14 +222,7 @@ if (document.querySelector("#report")) {
       };
       if (runs.length) {
         search.oninput();
-        const panel = document.createElement("div");
-        panel.className = "pipeline-grid";
-        document.querySelector("#filters").before(panel);
-        for (const kind of ["Replay", "Blind replay", "Dataset"]) {
-          const tile = add(panel, "article", "");
-          add(tile, "small", kind);
-          add(tile, "h2", runs.filter((r) => r.kind === kind).length);
-        }
+        archive(output, runs);
       }
       printButton.hidden = !runs.length;
     } else {
@@ -269,34 +232,7 @@ if (document.querySelector("#report")) {
         data.features.forEach((name) => add(document.querySelector("#fields"), "span", name));
       } else {
         document.querySelector("#category").textContent = "CIC-IDS2017 / Validation";
-        performanceReport(data);
-        add(output, "h3", "Scores by class");
-        for (const label of data.labels) {
-          const m = data.metrics[label];
-          details(output, label + " · " + percent(m["f1-score"]) + " F1", [
-            "Precision " + percent(m.precision),
-            "Recall " + percent(m.recall),
-            m.support + " test flows",
-          ]);
-        }
-        add(output, "h3", "Replay engine benchmark");
-        add(
-          output,
-          "p",
-          "Recorded on 23 December 2026 with Python 3.12.6 on Windows. Each run processed 32,775 simulated records against a target of 1,000 flows/s.",
-        );
-        const runs = add(output, "div", "");
-        runs.className = "pipeline-grid";
-        [172455, 192234, 175458].forEach((speed, index) => {
-          const tile = add(runs, "article", "");
-          add(tile, "small", "Run 0" + (index + 1) + " / flows per second");
-          add(tile, "h2", speed.toLocaleString());
-        });
-        add(
-          output,
-          "p",
-          "These short, unpaced runs measure simulated flow generation, scoring and alert serialization. They exclude file inference, network delivery and browser rendering.",
-        );
+        results(output, data);
         printButton.hidden = false;
       }
     }
@@ -307,8 +243,18 @@ if (document.querySelector("#report")) {
 
   const drop = document.querySelector("#drop"),
     input = drop.querySelector("input");
-  input.onchange = () =>
-    (drop.querySelector("strong").textContent = input.files[0]?.name || "Choose a file or drop it here");
+  input.onchange = () => {
+    const f = input.files[0];
+    drop.classList.toggle("chosen", !!f);
+    drop.querySelector("strong").textContent = f?.name || "Drop your flow file here";
+    drop.querySelector("span").textContent = f
+      ? (f.size / 1000000).toFixed(2) + " MB · Ready to analyze"
+      : "CSV or JSON · 50,000 flows · 32 MB maximum";
+    drop.querySelector("em").textContent = f ? "Replace file" : "Browse files";
+    output.replaceChildren();
+    statusLine.textContent = "";
+    printButton.hidden = true;
+  };
   drop.ondragover = (e) => {
     e.preventDefault();
     drop.classList.add("over");
@@ -317,6 +263,7 @@ if (document.querySelector("#report")) {
   drop.ondrop = (e) => {
     e.preventDefault();
     drop.classList.remove("over");
+    if (input.disabled) return;
     if (e.dataTransfer.files.length === 1) {
       input.files = e.dataTransfer.files;
       input.onchange();

@@ -1,3 +1,4 @@
+import { illustration } from "./scenes.js";
 import { charts } from "./telemetry.js";
 import { orbit } from "./orbit.js";
 import { story } from "./story.js";
@@ -49,6 +50,8 @@ function setRunning(running) {
   glyph.setAttribute("aria-hidden", "true");
   glyph.innerHTML = icon(running ? "stop" : "play");
   play.append(glyph, running ? " Stop replay" : " Start replay");
+  document.body.classList.toggle("running", running);
+  document.querySelectorAll(".speeds button").forEach((b) => (b.disabled = running));
   scenario.disabled = running;
   speed.disabled = running;
 }
@@ -58,6 +61,9 @@ function finish(message, state) {
   stream = null;
   setRunning(false);
   setStatus(message, state);
+  byId("empty").querySelector("h3").textContent = "No alerts in this run";
+  byId("empty").querySelector("p").textContent =
+    records.toLocaleString() + " flows processed before the replay ended.";
   byId("timeline").hidden = frames.length < 2;
   byId("seek").max = Math.max(0, frames.length - 1);
   if (frames.length) inspectTime(frames.length - 1);
@@ -74,19 +80,23 @@ function addAlert(alert) {
   entity.textContent = config.nodes[alert.entity] ?? alert.entity;
   const metadata = document.createElement("div");
   metadata.className = "details";
-  metadata.textContent = [
-    alert.severity + " severity",
-    Math.round(alert.confidence * 100) + "% model confidence",
-    "t+" + alert.timestamp + "s",
-    alert.flow_id,
-  ].join(" · ");
+
+  for (const value of [alert.severity + " severity", "t+" + alert.timestamp + "s", alert.flow_id]) {
+    const badge = document.createElement("span");
+    badge.textContent = value;
+    metadata.append(badge);
+  }
+  const confidence = document.createElement("div");
+  confidence.className = "confidence";
+  confidence.style.setProperty("--amount", Math.round(alert.confidence * 100) + "%");
+  confidence.innerHTML = "<span>Model confidence</span><b>" + Math.round(alert.confidence * 100) + "%</b>";
   const evidence = document.createElement("ul");
   for (const fact of alert.evidence) {
     const item = document.createElement("li");
     item.textContent = fact;
     evidence.append(item);
   }
-  entry.append(title, entity, metadata, evidence);
+  entry.append(title, entity, metadata, confidence, evidence);
   const inspect = document.createElement("button");
   inspect.type = "button";
   inspect.className = "textlink";
@@ -122,6 +132,8 @@ function renderTick({ second, flows, alerts: newAlerts, links: latestLinks }) {
     addAlert(alert);
   }
   byId("empty").hidden = alerts > 0;
+  byId("empty").querySelector("h3").textContent = "Monitoring traffic";
+  byId("empty").querySelector("p").textContent = "Watching for six threat signatures in the replay.";
   if (second < 0) {
     rates = [];
     selectNode("");
@@ -454,7 +466,7 @@ function topology(surface, preview) {
     previous;
   function frame(t) {
     if (!visible) return;
-    if (t - last > 14) {
+    if (t - last > (stream || drag || selected || hover ? 14 : 30)) {
       const state = [
         yaw,
         pitch,
@@ -468,7 +480,7 @@ function topology(surface, preview) {
         paused,
         stream,
       ];
-      if ((!paused && (preview || stream)) || state.some((value, i) => value !== previous?.[i])) draw(t);
+      if ((!paused && gpu) || state.some((value, i) => value !== previous?.[i])) draw(t);
       previous = state;
       last = t;
     }
@@ -483,6 +495,7 @@ function topology(surface, preview) {
 }
 
 function landing() {
+  const show = illustration(byId("preview"), () => paused);
   const examples = {
     flood: [
       "app-server",
@@ -522,30 +535,13 @@ function landing() {
     byId("threats").append(button);
     button.onclick = () => {
       for (const el of byId("threats").children) el.setAttribute("aria-pressed", el === button);
-      highlighted = new Set([id]);
-      // These illustrative paths are never written into a replay or its metrics.
-      if (key === "flood") {
-        links = [other, "workstation-1", "workstation-5", "workstation-6", "workstation-8"].map((source) => [
-          source,
-          id,
-          9,
-        ]);
-      } else if (key === "recon") {
-        links = [other, "dns-resolver", "gateway", "app-server", "workstation-2"].map((destination) => [
-          id,
-          destination,
-          1,
-        ]);
-      } else {
-        links = [[id, other, key === "exfil" ? 18 : key === "beacon" ? 1 : 4]];
-      }
+      show(i);
       byId("description").textContent = description;
       if (!paused) animate(byId("description"), { opacity: [0, 1], x: [12, 0] }, { duration: 0.42 });
       byId("try").href = "/lab?demo=" + key;
     };
   });
   byId("threats").firstChild.click();
-  topology(byId("preview"), true);
 }
 if (home) {
   orbit(() => paused);
@@ -566,6 +562,22 @@ fetch("/api/scenarios")
     for (const [key, name] of Object.entries(config.nodes)) byId("node").add(new Option(name, key));
     scenario.add(new Option("Blind detection", "blind"));
     scenario.value = "recon";
+    const tabs = document.createElement("div");
+    tabs.className = "speeds";
+    speed.after(tabs);
+    for (const option of speed.options) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = option.text;
+      btn.onclick = () => {
+        speed.value = option.value;
+        speed.onchange();
+      };
+      tabs.append(btn);
+    }
+    speed.onchange = () =>
+      Array.from(tabs.children).forEach((b, i) => b.setAttribute("aria-pressed", i === speed.selectedIndex));
+    speed.onchange();
     byId("progress").max = config.duration;
     scenario.disabled = play.disabled = false;
     setRunning(false);
@@ -580,6 +592,7 @@ fetch("/api/scenarios")
     if (demo && Object.hasOwn(config.scenarios, demo)) {
       scenario.value = demo;
       speed.value = "2";
+      speed.onchange();
       form.requestSubmit();
     }
   })

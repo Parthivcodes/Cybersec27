@@ -9,6 +9,12 @@ This records the initial audit of [Cybersec27](https://github.com/Parthivcodes/C
 The team approved frontend implementation and deferred backend and model changes. The original audit below describes commit 15cbd66. The second UI pass followed the supplied DarkMoon recording, especially the device transition at 10–17 seconds and analyst workspace around 70–95 seconds. SentinelFlow uses its own one-way sensor, Earth scene and data views. No video frames are embedded.
 
 The current interface uses Three.js, Motion for JavaScript and esbuild. Edit web/src and the two HTML entry points. Run npm ci and npm run build from web to regenerate app.js, tools.js, styles.css and notices. Keep all generated outputs alongside the sources because Python serves only the original static routes. The 3D flight and scenario previews are illustrations. The /lab view and /#console use the existing event stream. Chart bars and the timeline inspect per-second links held in memory. History stores summaries. Model results include a dated benchmark. See README.md for fallbacks and licensing.
+## UI refinement on 24 December 2026
+
+The orbital introduction stays intact. The threat explorer and four-stage pipeline use the shared Canvas illustration renderer in web/src/scenes.js. The console uses a Three.js device map with animated packet trails and a Canvas fallback. Motion respects the reduced-motion setting. The frame slider, chart and device inspector share the selected batch. Reports use the server's existing metadata and the benchmark cards retain their recorded dates. The bundled CSS now includes web/src/studio.css.
+
+The README gallery uses screenshots of the local demo and an animated capture of the signature canvas in docs/ui. Keep sample data fictional or public when refreshing these assets. No private screen recording, upload, database or trained artifact belongs in the gallery.
+
 ## Sources and decisions
 
 The separately supplied Downloads copy of P15.pdf matched the archived brief byte for byte by SHA-256 (`1EF266363D8267C3D3712FDC33EE714A9C48FDCB3508A08EF56D232C59846FC5`).
