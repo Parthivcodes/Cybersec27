@@ -72,7 +72,7 @@ function finish(message, state) {
 function addAlert(alert) {
   const entry = document.createElement("details");
   entry.className = "alert";
-  entry.open = true;
+  entry.open = scenario.value !== "cic2017";
   const title = document.createElement("summary");
   title.textContent = alert.label;
   const entity = document.createElement("div");
@@ -90,6 +90,7 @@ function addAlert(alert) {
   confidence.className = "confidence";
   confidence.style.setProperty("--amount", Math.round(alert.confidence * 100) + "%");
   confidence.innerHTML = "<span>Model confidence</span><b>" + Math.round(alert.confidence * 100) + "%</b>";
+  if (alert.confidence == null) confidence.textContent = "Anomaly only · review required";
   const evidence = document.createElement("ul");
   for (const fact of alert.evidence) {
     const item = document.createElement("li");
@@ -106,18 +107,19 @@ function addAlert(alert) {
     selectNode(alert.entity);
     canvas.scrollIntoView({ block: "center" });
   };
-  entry.append(inspect);
+  if (config.nodes[alert.entity]) entry.append(inspect);
   alertList.prepend(entry);
-  if (!paused) animate(entry, { opacity: [0, 1], y: [20, 0] }, { duration: 0.5 });
+  if (!paused && scenario.value !== "cic2017") animate(entry, { opacity: [0, 1], y: [20, 0] }, { duration: 0.5 });
 }
 
 function renderTick({ second, flows, alerts: newAlerts, links: latestLinks }) {
-  if (second >= 0) frames.push({ links: latestLinks, flows, alerts: newAlerts });
+  if (second >= 0) frames.push({ dataset: scenario.value === "cic2017", links: latestLinks, flows, alerts: newAlerts });
   else {
     frames = [];
     byId("timeline").hidden = true;
   }
   refresh(frames, second, true);
+  if (scenario.value === "cic2017") byId("sources").textContent = "No source IDs in this dataset.";
   records += flows;
   alerts += newAlerts.length;
   links = latestLinks;
@@ -165,14 +167,20 @@ form.addEventListener("submit", (event) => {
   const replayStream = new EventSource("/api/replay?" + params);
   stream = replayStream;
   replayStream.addEventListener("open", () => {
-    if (stream === replayStream) setStatus("Replay streaming");
+    if (stream === replayStream) setStatus(scenario.value === "cic2017"
+      ? "Friday holdout · simulated clock · topology illustrative" : "Replay streaming");
   });
   replayStream.addEventListener("tick", (message) => {
     if (stream === replayStream) renderTick(JSON.parse(message.data));
   });
   replayStream.addEventListener("complete", (event) => {
-    if (stream === replayStream)
-      finish(
+    if (stream !== replayStream) return;
+    if (scenario.value === "cic2017") {
+      const summary = JSON.parse(event.data);
+      finish(summary.correct + "/" + summary.rows + " classified correctly · device IDs unavailable");
+      return;
+    }
+    finish(
         scenario.value === "blind"
           ? "Revealed · " + JSON.parse(event.data).scenario + " · " + alerts + " alerts"
           : "Replay complete",
@@ -190,6 +198,7 @@ function inspectTime(second) {
   const tick = frames[second];
   if (!tick) return;
   refresh(frames, second, false);
+  if (tick.dataset) byId("sources").textContent = "No source IDs in this dataset.";
   links = tick.links;
   byId("seek").value = second;
   byId("instant").textContent = "t+" + second + "s · " + tick.flows + " flows";
@@ -562,6 +571,9 @@ fetch("/api/scenarios")
     for (const [key, name] of Object.entries(config.nodes)) byId("node").add(new Option(name, key));
     scenario.add(new Option("Blind detection", "blind"));
     scenario.value = "recon";
+    fetch("/api/model").then(response => response.json()).then(model => {
+      if (model.replay) scenario.add(new Option("CIC-IDS2017 holdout", "cic2017"));
+    }).catch(() => setStatus("Model unavailable · simulation ready"));
     const tabs = document.createElement("div");
     tabs.className = "speeds";
     speed.after(tabs);

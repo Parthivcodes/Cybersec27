@@ -5,7 +5,8 @@ import shutil
 
 BASE = "https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/resolve/4e9edfa727f800b6f595bc2ee7420527156562b2/"
 def download(name):
-    path = Path("data") / ("Friday-WorkingHours-" + name + ".pcap_ISCX.csv")
+    stem = "Monday-WorkingHours" if name == "Monday" else "Friday-WorkingHours-" + name
+    path = Path(__file__).with_name("data") / (stem + ".pcap_ISCX.csv")
     path.parent.mkdir(exist_ok=True)
     with urlopen(BASE + path.name, timeout=90) as response:
         header = response.readline(8192)
@@ -22,4 +23,4 @@ def download(name):
 
 if __name__ == "__main__":
     with ThreadPoolExecutor(3) as pool:
-        list(pool.map(download, ["Afternoon-DDos", "Afternoon-PortScan", "Morning"]))
+        list(pool.map(download, ["Afternoon-DDos", "Afternoon-PortScan", "Morning", "Monday"]))

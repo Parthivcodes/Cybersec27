@@ -97,6 +97,13 @@ export function results(output, d) {
     "scope",
     "Isolation Forest flagged " + pct(d.anomaly_rate) + " of held-out benign flows as outliers.",
   );
+  if (d.monday) {
+    const m = d.monday;
+    build(classes, "h3", "", "Monday · benign traffic check");
+    build(classes, "p", "scope", fmt(m.rows) + " unseen benign flows · " +
+      pct(m.false_positive_rate) + " classifier false positives · " +
+      pct(m.review_rate) + " flagged including outliers");
+  }
   const bench = build(output, "section", "report-panel benchmark"),
     intro = build(bench, "div", "");
   build(intro, "small", "", "03  /  Recorded 23 Dec 2026");
@@ -115,9 +122,9 @@ export function results(output, d) {
 export function archive(output, runs) {
   const panel = build(document.createDocumentFragment(), "div", "gauges archive");
   document.querySelector("#filters").before(panel);
-  ["Replay", "Blind replay", "Dataset"].forEach((k, i) => {
+  ["Replay", "Blind replay", "Dataset", "Dataset replay"].forEach((k, i) => {
     const count = runs.filter((r) => r.kind === k).length;
-    gauge(panel, ["Replays", "Blind replays", "File analyses"][i], count, count / runs.length, i);
+    gauge(panel, ["Replays", "Blind replays", "File analyses", "CIC replays"][i], count, count / runs.length, i);
   });
 }
 export function fileStats(parent, d) {
@@ -136,7 +143,7 @@ export function runHeader(box, run) {
   build(title, "b", "", run.scenario || "File analysis");
   build(title, "small", "", run.kind + " · " + run.created + " UTC");
   build(summary, "span", "record-count", fmt(run.rows) + " flows");
-  const n = run.alerts ? run.alerts.length : run.flagged;
+  const n = run.alert_count ?? run.alerts?.length ?? run.flagged;
   build(
     summary,
     "span",

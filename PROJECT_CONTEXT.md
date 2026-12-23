@@ -93,3 +93,7 @@ Aim for an original cinematic product introduction and a related analyst workspa
 6. **P3 — Prepare judging materials.** Update README.md and WALKTHROUGH.md with an architecture diagram, experiment conditions, limitations and a timed demo covering normal, positive, blind and file paths. Rehearse without internet and keep a backup recording.
 
 Operational limits include local single-user storage, no access controls for shared deployment, per-request model loading, full JSON parsing before row checks and no upload concurrency bound. Keep the service local. Tests and training write files beside the code or in the current directory. Run them in a disposable copy when preserving prior results.
+
+## CIC integration · 24 December 2026
+
+Merged UI 52566c6 with backend 67ab675. The lab offers CIC-IDS2017 replay when /api/model reports a compatible local model. Its 960 records are an intentionally balanced Friday holdout sample. Ticks use an artificial clock and lack device IDs. History distinguishes total alerts from the first 30 examples. The performance page includes Monday benign validation (860 classifier false positives across 521,116 rows after removing training overlaps). Desktop and narrow browser checks covered replay, uploads, history and results with replay delays disabled.

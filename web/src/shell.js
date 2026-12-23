@@ -114,10 +114,13 @@ if (document.querySelector("#report")) {
       const meta = build(parent, "div", "run-meta");
       build(meta, "small", "", "Seed " + data.seed);
       build(meta, "small", "", data.rows + " flows inspected");
-      build(meta, "small", "", data.alerts.length === 1 ? "1 alert" : data.alerts.length + " alerts");
+      const count = data.alert_count ?? data.alerts.length;
+      build(meta, "small", "", count === 1 ? "1 alert" : count + " alerts");
+      if (count > data.alerts.length) build(meta, "small", "", "First " + data.alerts.length + " shown");
+      if (data.correct != null) build(meta, "small", "", data.correct + " correct predictions");
       for (const alert of data.alerts) {
         const record = details(parent, alert.label + " · " + alert.entity + " · " + alert.severity, [
-          alert.flow_id + " · t+" + alert.timestamp + "s · " + percent(alert.confidence),
+          alert.flow_id + " · t+" + alert.timestamp + "s · " + (alert.confidence == null ? "Outlier review" : percent(alert.confidence)),
           ...alert.evidence,
         ]);
         record.open = true;

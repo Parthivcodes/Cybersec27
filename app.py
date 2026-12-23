@@ -1,7 +1,7 @@
 import argparse
 import io
 import secrets
-from history_store import history
+from history_store import analytics, history
 import webbrowser
 from threading import Thread
 from urllib.request import urlopen
@@ -40,8 +40,10 @@ def topology_node(entity):
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
-    def respond(self, content, content_type, status=200):
+    def respond(self, content, content_type, status=200, filename=None):
         self.send_response(status)
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(content)))
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -54,7 +56,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/analyze":
             return self.send_json({"error": "Unknown route"}, 404)
-        if self.headers.get("Content-Type") not in ("text/csv", "application/json"):
+        if self.headers.get_content_type() not in ("text/csv", "application/json"):
             return self.send_json({"error": "Choose CSV or JSON"}, 415)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -63,23 +65,50 @@ class DashboardHandler(BaseHTTPRequestHandler):
             import pandas as pd
             from analysis_engine import analyze
             body = self.rfile.read(size)
-            if self.headers["Content-Type"] == "text/csv":
+            if len(body) != size:
+                raise ValueError("Incomplete request")
+            if self.headers.get_content_type() == "text/csv":
                 frame = pd.read_csv(io.BytesIO(body), nrows=50001)
             else:
                 rows = json.loads(body)
                 if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
                     raise ValueError("Expected an array of flow objects")
-                frame = pd.DataFrame(rows)
+                if len(rows) > 50000:
+                    raise ValueError("Maximum 50,000 rows")
+                from analysis_engine import FEATURES
+                frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in FEATURES}
+                                      for row in rows])
             result = analyze(frame)
         except (ImportError, FileNotFoundError):
             return self.send_json({"error": "Run the dataset setup in README.md first."}, 503)
         except (ValueError, TypeError, OverflowError, RecursionError) as error:
             return self.send_json({"error": str(error)[:300]}, 400)
-        history(dict(kind="Dataset", **result))
+        result["run_id"] = history(dict(kind="Dataset", **result))
         self.send_json(result)
 
     def do_GET(self):
         request = urlsplit(self.path)
+        if request.path == "/api/model":
+            try:
+                from analysis_engine import active_model
+                bundle = active_model()
+            except (ImportError, FileNotFoundError):
+                return self.send_json(dict(ready=False))
+            return self.send_json(dict(ready=True, replay=len(bundle) > 4,
+                                       generation=bundle[3]["generation"] if len(bundle)>3 else "legacy"))
+        if request.path == "/api/analytics":
+            return self.send_json(analytics())
+        if request.path.startswith("/api/history/"):
+            identifier = request.path.removeprefix("/api/history/")
+            if not identifier.isascii() or not identifier.isdigit() or len(identifier) > 18:
+                return self.send_json({"error": "Invalid investigation ID"}, 400)
+            run = history(run_id=int(identifier))
+            if run is None:
+                return self.send_json({"error": "Investigation unavailable"}, 404)
+            if parse_qs(request.query).get("download") == ["1"]:
+                payload = json.dumps(run, indent=2).encode()
+                return self.respond(payload, "application/json", filename=f"investigation-{identifier}.json")
+            return self.send_json(run)
         if request.path == "/api/history":
             return self.send_json(history())
         if request.path == "/api/performance":
@@ -104,25 +133,55 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def serve_replay(self, query):
         scenario = query.get("scenario", ["recon"])[0]
         speed = query.get("speed", ["2"])[0]
-        if scenario not in (*EXAMPLE, "blind") or speed not in {"1", "2", "4"}:
+        try:
+            seed = int(query.get("seed", [secrets.randbelow(1000000) if scenario == "blind" else DEMO_SEED])[0])
+            duration = int(query.get("duration", [DEMO_SECONDS])[0])
+            volume = int(query.get("background", [14])[0])
+            if not (0 <= seed < 2**32 and 24 <= duration <= 120 and 1 <= volume <= 100):
+                raise ValueError
+        except ValueError:
+            return self.send_json({"error": "Invalid replay settings"}, 400)
+        if scenario not in (*EXAMPLE, "blind", "cic2017") or speed not in {"1", "2", "4"}:
             self.send_json({"error": "Choose a supported scenario and replay speed"}, 400)
             return
         if not STREAM_SLOTS.acquire(blocking=False):
             self.send_json({"error": "Replay capacity reached. Try again shortly."}, 503)
             return
         try:
+            if scenario == "cic2017":
+                try:
+                    from analysis_engine import active_model, dataset_ticks
+                    bundle = active_model()
+                    if len(bundle) < 5:
+                        raise FileNotFoundError
+                except (ImportError, FileNotFoundError):
+                    return self.send_json({"error": "Train the latest model first"}, 503)
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache, no-transform")
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
+            if scenario == "cic2017":
+                summary = dict(kind="Dataset replay", scenario="Friday holdout", rows=0, correct=0,
+                               alerts=[], seed=seed, generation=bundle[3]["generation"])
+                for tick in dataset_ticks(bundle, seed):
+                    summary["rows"] += tick["flows"]
+                    summary["correct"] += tick.pop("correct")
+                    summary["alerts"].extend(tick["alerts"])
+                    self.send_event("tick", tick)
+                    if summary["rows"] < len(bundle[4]):
+                        sleep(1 / int(speed))
+                summary["alert_count"] = len(summary["alerts"])
+                summary["alerts"] = summary["alerts"][:30]
+                summary["run_id"] = history(summary)
+                self.send_event("complete", summary)
+                return
             detector = Detector(self.server.models)
             blind = scenario == "blind"
-            actual = secrets.choice(list(EXAMPLE)) if blind else scenario
-            seed = secrets.randbelow(1000000) + 1000 if blind else DEMO_SEED
+            actual = list(EXAMPLE)[seed % len(EXAMPLE)] if blind else scenario
             observed = []
             total = 0
-            for second, flows in replay(actual, seed, DEMO_SECONDS):
+            for second, flows in replay(actual, seed, duration, volume):
                 total += len(flows)
                 alerts = detector.update(second, flows)
                 observed.extend(alerts)
@@ -131,11 +190,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "second": second, "flows": len(flows), "alerts": alerts,
                     "links": [[source, target, count] for (source, target), count in links.items()],
                 })
-                if second + 1 < DEMO_SECONDS:
+                if second + 1 < duration:
                     sleep(1 / int(speed))
             summary = dict(kind="Blind replay" if blind else "Replay", scenario=EXAMPLE[actual],
-                           rows=total, alerts=observed, seed=seed)
-            history(summary)
+                           rows=total, alerts=observed, seed=seed, duration=duration, background=volume)
+            summary["run_id"] = history(summary)
             self.send_event("complete", summary)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return
