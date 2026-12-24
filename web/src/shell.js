@@ -1,3 +1,4 @@
+import { glass } from "./glass.js";
 import { results, archive, fileStats, runHeader, build } from "./reports.js";
 import { animate, stagger } from "motion";
 const quiet = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -148,10 +149,8 @@ if (document.querySelector("#report")) {
         "Row " +
           flow.row +
           " · " +
-          flow.label +
-          " " +
-          percent(flow.score) +
-          (flow.unusual ? " · Outlier" : ""),
+          (flow.label === "BENIGN" && flow.unusual ? "Baseline outlier · Review" :
+            flow.label + " " + percent(flow.score) + (flow.unusual ? " · Outlier" : "")),
         flow.evidence,
       );
     }
@@ -290,3 +289,4 @@ if (document.querySelector("#report")) {
   window.addEventListener("afterprint", () => closed.forEach((el) => (el.open = false)));
 }
 window.Sentinel = { home, icon };
+glass();

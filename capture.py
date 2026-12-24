@@ -1,5 +1,6 @@
 """Read classic PCAP in memory. No sockets, lookups, payload retention or decryption."""
 from collections import Counter, defaultdict
+from hashlib import md5
 from dataclasses import asdict
 from ipaddress import ip_address
 from struct import unpack_from
@@ -26,6 +27,54 @@ def question(data):
         labels.append(data[offset:offset+size].decode("ascii", "replace"))
         offset += size
     return "", False
+
+
+def ja3_profile(data):
+    """Fingerprint a complete passive TLS ClientHello within one record."""
+    if len(data) < 9 or data[0] != 22 or data[5] != 1:
+        return None
+    end = 9 + int.from_bytes(data[6:9], "big")
+    if end > min(len(data), 5 + int.from_bytes(data[3:5], "big")):
+        return None
+    hello = data[9:end]
+
+    def vector(buf, width):
+        size = int.from_bytes(buf[:width], "big")
+        if len(buf) < width + size:
+            raise ValueError("Truncated TLS vector")
+        return buf[width:width + size], buf[width + size:]
+
+    def codes(buf):
+        if len(buf) % 2:
+            raise ValueError("Odd TLS code list")
+        return [int.from_bytes(buf[i:i+2], "big") for i in range(0, len(buf), 2)]
+
+    def join(values):
+        # Omit GREASE values reserved for TLS extensibility.
+        return "-".join(str(v) for v in values if v not in range(0x0a0a, 0xfbfb, 0x1010))
+
+    try:
+        _, rest = vector(hello[34:], 1)
+        suites, rest = vector(rest, 2)
+        _, rest = vector(rest, 1)
+        extensions, groups, formats = [], [], []
+        if rest:
+            rest, extra = vector(rest, 2)
+            if extra:
+                return None
+        while rest:
+            kind = int.from_bytes(rest[:2], "big")
+            payload, rest = vector(rest[2:], 2)
+            extensions.append(kind)
+            if kind == 10:
+                groups = codes(vector(payload, 2)[0])
+            elif kind == 11:
+                formats = vector(payload, 1)[0]
+        canonical = ",".join([str(int.from_bytes(hello[:2], "big")), join(codes(suites)),
+                              join(extensions), join(groups), join(formats)])
+        return "JA3-" + md5(canonical.encode("ascii"), usedforsecurity=False).hexdigest()
+    except ValueError:
+        return None
 
 
 def packet(raw, link, number):
@@ -74,7 +123,7 @@ def packet(raw, link, number):
         name, rare = question(data)
     elif tcp and len(data) >= 5 and data[0] in (20, 21, 22, 23) and data[1] == 3:
         service = "tls"
-        profile = "TLS-record-" + data[:3].hex()
+        profile = ja3_profile(data) or "TLS-record-" + data[:3].hex()
     elif not tcp and port == 443 and len(data) >= 6 and data[0] & 192 == 192:
         service = "quic"
         profile = "QUIC-candidate-" + data[1:5].hex()
@@ -118,9 +167,14 @@ def capture_rows(body):
             groups[key].append((stamp, row))
     if not records:
         raise ValueError("No supported TCP or UDP records found.")
-    prevalence = Counter(group[0][1]["tls_profile"] for group in groups.values())
     for group in groups.values():
         group.sort(key=lambda pair: pair[0])
+        profile = next((r["tls_profile"] for _, r in group if r["tls_profile"].startswith("JA3-")),
+                       group[0][1]["tls_profile"])
+        for _, row in group:
+            row["tls_profile"] = profile
+    prevalence = Counter(group[0][1]["tls_profile"] for group in groups.values())
+    for group in groups.values():
         sizes = [row["bytes_out"] for _, row in group]
         repeated = len(sizes) >= 4 and Counter(sizes).most_common(1)[0][1] >= .75 * len(sizes)
         spread = max(sizes) - min(sizes)

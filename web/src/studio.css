@@ -1296,8 +1296,92 @@ html body.ops:after {
 .source-strip select {min-width:0;max-width:min(64vw,480px);text-overflow:ellipsis}
 .source-strip small {flex-basis:100%;line-height:1.6;letter-spacing:.02em;text-transform:none}
 .ops .map [hidden], .ops .controls [hidden] {display:none!important}
-#distribution {min-height:340px;padding:24px;display:grid;align-content:center;gap:18px}
-#distribution p {color:var(--muted);font-size:13px}
-#distribution label {display:grid;gap:8px;font-size:14px}
-#distribution progress {width:100%;height:8px;accent-color:#8cdcff}
+#distribution {
+  container-type: inline-size;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  align-content: center;
+  gap: clamp(32px, 5vw, 88px);
+  min-height: 340px;
+  padding: 38px 24px;
+  background: radial-gradient(#98ccff21 1px, transparent 1px) center / 20px 20px;
+}
+.batch-ring {
+  width: clamp(154px, 32cqw, 246px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  position: relative;
+  border-radius: 50%;
+  background: var(--segments);
+  box-shadow: 0 0 38px #509eff38;
+}
+.batch-ring::before {
+  content: "";
+  position: absolute;
+  inset: -13px;
+  border-radius: inherit;
+  background: repeating-conic-gradient(#a5dbffa3 0deg 0.5deg, transparent 0.5deg 4deg);
+  mask: radial-gradient(closest-side, transparent 95%, black 96%);
+}
+.batch-ring > div {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 88%;
+  aspect-ratio: 1;
+  border-radius: inherit;
+  background: radial-gradient(#18375a, #081329 70%);
+  outline: 1px solid #b6dfff38;
+  outline-offset: -8px;
+  color: var(--ice);
+}
+.batch-ring strong {font-size: clamp(25px, 5cqw, 43px); color: white; font-weight: 500}
+.batch-ring small, .batch-row small, .prediction-alert small {
+  font: 12px ui-monospace, monospace;
+  color: #bdd1eb;
+}
+.batch-ring small {text-transform: uppercase; letter-spacing: .14em}
+.batch-key {width: min(100%, 350px); color: #bbd2ec; font-size: 14px}
+.batch-key h3 {font-weight: 550; font-size: 20px; margin: 0 0 16px; color: white}
+.batch-row, .batch-total, .ops .alert .prediction-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.batch-row, .batch-total {position: relative; color: white; padding: 10px 0}
+.batch-row {padding-bottom: 16px}
+.batch-row svg, .batch-total svg {color: var(--tone)}
+.batch-row b, .batch-total b, .prediction-alert small {margin-left: auto; font-variant-numeric: tabular-nums}
+.batch-row small {min-width: 6ch; text-align: right}
+.batch-row i, .batch-row i::after {
+  height: 5px;
+  border-radius: 8px;
+  display: block;
+}
+.batch-row i {position: absolute; inset: auto 0 3px; background: #a2caff23; overflow: hidden}
+.batch-row i::after {content: ""; width: var(--share); background: var(--tone)}
+.prediction-alert::-webkit-details-marker {display: none}
+.prediction-alert::after {content: ""; width: 7px; height: 7px; border: solid #b6cce4; border-width: 0 1px 1px 0; transform: rotate(45deg)}
+[open] > .prediction-alert::after {transform: rotate(225deg)}
+#alerts {scrollbar-width: thin; scrollbar-color: #486083 transparent}
+#alerts .entity:empty {display:none}
+@container (max-width: 620px) {
+  .batch-key {width: min(100%, 310px); min-width: min(100%, 280px)}
+  .batch-ring {width: 154px}
+}
+@media (max-width: 600px) {
+  #distribution {padding: 34px 16px 22px}
+  .ops .alert .prediction-alert {font-size: 14px; gap: 6px; flex-wrap: wrap}
+}
+@media (prefers-reduced-motion: no-preference) {
+  .batch-ring {animation: batch-enter .45s ease-out}
+  .prediction-alert::after {transition: transform .2s}
+  @keyframes batch-enter {from {opacity: 0; transform: scale(.93)}}
+}
 #scenario {max-width:64vw;text-overflow:ellipsis}
+.ops .alert.needs-review summary {color: #f6d67d}

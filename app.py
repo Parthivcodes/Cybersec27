@@ -124,9 +124,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             import pandas as pd
             from analysis_engine import FEATURES, analyze
             if is_csv:
-                frame = pd.read_csv(io.BytesIO(body), nrows=50001, usecols=lambda k: k.strip() in (*FEATURES, *ENDPOINTS))
+                frame = pd.read_csv(io.BytesIO(body), nrows=50001, usecols=lambda k: k.strip() in (*FEATURES, *ENDPOINTS, "Timestamp", "Flow ID"))
             else:
-                frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in (*FEATURES, *ENDPOINTS)}
+                frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in (*FEATURES, *ENDPOINTS, "Timestamp", "Flow ID")}
                                       for row in rows])
             result = analyze(frame, snapshot=snapshot)
         except (ImportError, FileNotFoundError):

@@ -1,4 +1,4 @@
-from collections import Counter, defaultdict, deque
+from collections import Counter, defaultdict, deque, OrderedDict
 from itertools import chain
 from dataclasses import dataclass
 from math import exp, log1p, log2
@@ -20,6 +20,7 @@ class Evidence:
     flow_id: str
     value: float
     facts: tuple[str, ...]
+    review: str = ''
 
 
 def entropy(items):
@@ -40,7 +41,16 @@ def extract_features(current, history):
         requests = sum(flow.requests for flow in flows)
         syn = sum(f.syn_count for f in flows)
         udp = sum(f.requests for f in flows if f.protocol.lower() == "udp")
+        diversity = entropy(f.source for f in flows)
         rate = requests * min(sources / 8, 1)
+        # Many one-off sources are consistent with spoofing, never proof of it.
+        if diversity >= 4 and sources >= .8 * requests:
+            rate *= 1.25
+        udp_bytes = sum(f.bytes_out for f in flows if f.protocol.lower() == "udp")
+        reverse = sum(f.bytes_in for f in flows if f.protocol.lower() == "udp")
+        amplification = udp >= 50 and sources >= 4 and udp_bytes >= max(50000, 10 * reverse)
+        if amplification:
+            rate = max(rate, udp_bytes / 256)
         # A busy destination returning substantial responses to a small client
         # pool is weak flood evidence. Keep SYN pressure as a separate signal.
         responded = sum(f.requests for f in flows if f.bytes_in >= f.bytes_out and f.bytes_in > 0)
@@ -50,8 +60,11 @@ def extract_features(current, history):
             rate = max(rate, syn)
         yield Evidence("flood", destination, flows[-1].id, rate,
                        (f"{requests:,} requests recorded in 1 second", f"{sources} distinct sources",
-                        f"Source entropy {entropy(f.source for f in flows):.2f} bits",
-                        f"{syn} initial SYNs and {udp} UDP records", f"{responded} requests with substantial responses"))
+                        f"Source entropy {diversity:.2f} bits across observed records",
+                        f"{syn} initial SYNs and {udp} UDP records", f"{responded} requests with substantial responses",
+                        *(("Possible UDP reflection or amplification: "
+                           f"{udp_bytes} incoming bytes versus {reverse} observed reverse bytes",) if amplification else ()),
+                        *(("High source churn; source authenticity unverified",) if diversity >= 4 and sources >= .8 * requests else ())))
 
     for source, flows in by_source.items():
         endpoints = len({(flow.destination, flow.destination_port or flow.endpoint) for flow in flows})
@@ -79,27 +92,42 @@ def extract_features(current, history):
             peak_entropy = max(flow.dns_entropy for flow in dns)
             rare_types = sum(flow.rare_dns_type for flow in dns)
             value = longest * peak_entropy * (1 + rare_types / len(dns)) * len(dns)
+            bigrams = max(f.dns_bigrams for f in dns)
+            if bigrams >= 20 and peak_entropy >= 3.5:
+                value *= 1 + min(1, bigrams / max(1, longest))
+            pattern = "Possible DNS tunnel" if rare_types or longest >= 63 else "Possible generated domains"
             yield Evidence("dns", source, dns[-1].id, value,
                            (f"{len(dns)} DNS records in 1 second", f"Longest query name: {longest} characters",
                             f"Peak query entropy: {peak_entropy:.1f}", f"Uncommon record types: {rare_types}",
-                            f"Peak distinct name bigrams: {max(f.dns_bigrams for f in dns)}"))
+                            pattern, f"Peak distinct name bigrams: {bigrams}"))
 
         tls = [flow for flow in flows if flow.endpoint in ("tls", "quic")]
         if tls:
             unusual = [flow for flow in tls if flow.rare_tls_fingerprint and flow.repeated_tls_sizes]
             spread = median([flow.packet_size_spread for flow in unusual]) if unusual else 100
-            yield Evidence("encrypted", source, tls[-1].id, len(unusual) * (100 / max(1, spread)),
+            gaps = [f.gap_ms for f in unusual if f.gap_ms]
+            regular = len(gaps) >= 3 and pstdev(gaps) <= .15 * median(gaps)
+            score = len(unusual) * (100 / max(1, spread)) * (1.5 if regular else 1)
+            example = unusual[-1] if unusual else tls[-1]
+            yield Evidence("encrypted", source, example.id, score,
                            (f"{len(unusual)} sessions with uncommon fingerprints and repeated packet sizes",
                             f"Median packet size spread: {spread:.0f} bytes",
-                            f"Profile {tls[-1].tls_profile}, observed gap {tls[-1].gap_ms} ms"))
+                            f"Profile {example.tls_profile}, {len(gaps)} positive gaps, regular timing: {regular}"))
 
 class Patterns:
     """Per-investigation summaries, keyed only by observed identities."""
     def __init__(self):
-        self.connections = defaultdict(lambda: deque(maxlen=8))
-        self.devices = defaultdict(lambda: deque(maxlen=60))
+        self.connections = OrderedDict()
+        self.devices = OrderedDict()
 
     def observe(self, second, flows):
+        # Reinsert on access to keep oldest identities at the front.
+        for table, lifetime in ((self.connections, 300), (self.devices, 60)):
+            while table:
+                oldest = next(iter(table))
+                if len(table) <= 100000 and second - table[oldest][-1][0] <= lifetime:
+                    break
+                del table[oldest]
         by_source = defaultdict(list)
         pairs = {}
         for f in flows:
@@ -107,7 +135,10 @@ class Patterns:
             if f.endpoint != "dns":
                 pairs[f.source, f.destination, f.destination_port, f.endpoint] = f
         for key, f in pairs.items():
-            window = self.connections[key]
+            window = self.connections.setdefault(key, deque(maxlen=8))
+            self.connections.move_to_end(key)
+            if window and window[-1][0] == second:
+                window.pop()
             while window and second - window[0][0] > 300:
                 window.popleft()
             window.append((second, f.bytes_out))
@@ -127,9 +158,13 @@ class Patterns:
             yield Evidence("beacon", f.source, f.id, value,
                            (f"{len(window)} observations to {f.destination} in {second-times[0]} seconds",
                             f"Median gap {cadence:g}s, relative jitter {jitter:.2f}",
-                            f"Median outbound {size:g} bytes, relative spread {spread:.2f}"))
+                            f"Median outbound {size:g} bytes, relative spread {spread:.2f}"),
+                           "Exact recurring pattern. Check scheduled monitoring." if jitter == spread == 0 else "")
         for src, group in by_source.items():
-            history = self.devices[src]
+            history = self.devices.setdefault(src, deque(maxlen=60))
+            self.devices.move_to_end(src)
+            if history and history[-1][0] == second:
+                history.pop()
             while history and second - history[0][0] >= 60:
                 history.popleft()
             endpoints = {(f.destination, f.destination_port or f.endpoint) for f in group}
@@ -204,24 +239,36 @@ class Detector:
     def __init__(self, models):
         self.models = models
         self.history = deque(maxlen=WINDOW_SECONDS)
-        self.seen = set()
+        self.seen = OrderedDict()
         self.patterns = Patterns()
 
     def update(self, second, flows):
         while self.history and second - self.history[0][0] >= WINDOW_SECONDS:
             self.history.popleft()
+        if self.history and self.history[-1][0] == second:
+            flows = self.history.pop()[1] + flows
         self.history.append((second, flows))
+        while self.seen and (len(self.seen) > 100000 or second - next(iter(self.seen.values())) >= 300):
+            self.seen.popitem(last=False)
         alerts = []
         for evidence in chain(extract_features(flows, self.history), self.patterns.observe(second, flows)):
             category, entity = evidence.category, evidence.entity
             confidence = self.models[category].confidence(evidence.value)
             if confidence < ALERT_THRESHOLD or (category, entity) in self.seen:
                 continue
-            self.seen.add((category, entity))
+            self.seen[category, entity] = second
+            review = evidence.review
+            if category == "exfil":
+                transfers = [f for f in flows if f.source == entity and f.bytes_out >= 50000]
+                if len(transfers) == 1 and transfers[0].bytes_in:
+                    review = "Single bulk transfer. Verify the destination and scheduled backups."
+            facts = list(evidence.facts)
+            if review:
+                facts.append(review)
             alerts.append({
                 "timestamp": second, "flow_id": evidence.flow_id,
                 "threat_class": category, "label": LABELS[category], "entity": entity,
-                "severity": SEVERITY[category], "confidence": round(confidence, 3),
-                "evidence": list(evidence.facts),
+                "severity": "review" if review else SEVERITY[category], "confidence": round(confidence, 3),
+                "evidence": facts,
             })
         return alerts

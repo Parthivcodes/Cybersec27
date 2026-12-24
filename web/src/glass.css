@@ -1,0 +1,181 @@
+/* Separate the refracted backdrop, tinted body and thin spectral rim. */
+@media screen {
+  :is(.home .nav > .pill, .hero .pill, .home .destinations a, .home .preview,
+      .home .slide, .ops .metrics > div, .ops .gauge, .ops #drop em) {
+    --shine-x: 50%;
+    --lift: 0;
+    --shine-y: 50%;
+    position: relative;
+    color: #f4faff;
+    border: 1px solid #dcf5ff4d;
+    border-radius: 24px;
+    background:
+      radial-gradient(ellipse 46% 80% at var(--shine-x) var(--shine-y), rgb(220 247 255 / calc(.34 * var(--lift))), transparent 88%),
+      linear-gradient(var(--glint,125deg), transparent 22%, rgb(171 226 255 / calc(.22 * var(--lift))) 44%, transparent 65%),
+      radial-gradient(ellipse 80% 95% at 0 0, #cfeeff28, transparent 65%),
+      radial-gradient(ellipse 50% 100% at 100% 100%, #6885fa2b, transparent 74%),
+      linear-gradient(128deg, var(--tint-start, #3d619636), var(--tint-end, #040e228f) 68%, #18366655);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(8px) saturate(140%);
+    backdrop-filter: var(--lens, blur(6px)) blur(1.1px) saturate(145%);
+    box-shadow: inset 0 1px 1px #fff6, inset 1px 0 3px #c1ddff44,
+      inset 0 -2px 4px #90baff38, inset 0 0 20px #7297fc1a, 0 12px 28px #01071438,
+      0 14px 36px rgb(78 172 255 / calc(.25 * var(--lift)));
+  }
+
+  :is(.home .nav > .pill, .hero .pill, .home .destinations a, .home .preview,
+      .home .slide, .ops .metrics > div, .ops .gauge, .ops #drop em)::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+    padding: 1.5px;
+    background: linear-gradient(var(--glint,136deg), #fff 1%, #99efff 8%, #9a81ff 13%, #ffb99a 15%,
+      #fff3 21%, transparent 34%, #bdf3ff55 53%, transparent 64%, #ff967b77 82%,
+      #968aff 88%, #8deaff 93%, white);
+    -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: calc(.75 + .25 * var(--lift));
+    transition: opacity .35s;
+  }
+
+  :is(.home .nav > .pill, .hero .pill, .home .destinations a, .home .preview,
+      .home .slide, .ops .metrics > div, .ops .gauge, .ops #drop em)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    transform: none;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 68% 145% at var(--shine-x) var(--shine-y), #e1fcff88, #57e3ff29 23%, transparent 58%),
+      radial-gradient(ellipse 90px 48px at 67px 42px, transparent 70%, #838dff6e 75%, #57eeff99 78%, #ffdc9f88 82%, #ff748b77 85%, transparent 91%),
+      radial-gradient(ellipse 88px 54px at calc(100% - 68px) calc(100% - 47px), transparent 69%, #fb7f8966 74%, #ffd69288 78%, #48dfff88 81%, #8b7afe77 85%, transparent 92%),
+      radial-gradient(circle at 100% 100%, #ffbb6680, #fa719555 10px, #7f91ff66 22px, transparent 48px),
+      linear-gradient(130deg, #a7e6ff55, transparent 36% 67%, #a8caff55);
+    mask-image: linear-gradient(black, transparent var(--depth, 22px), transparent calc(100% - var(--depth, 22px)), black),
+      linear-gradient(90deg, black, transparent var(--depth, 22px), transparent calc(100% - var(--depth, 22px)), black);
+    opacity: calc(.56 + .44 * var(--lift));
+    transition: opacity .4s;
+  }
+  :is(.home .nav > .pill, .hero .pill, .home .destinations a, .home .preview,
+      .home .slide, .ops .metrics > div, .ops .gauge, .ops #drop em):is(:hover,:focus-within)::before {
+    opacity: 1;
+  }
+  .home .nav > .pill, .home .hero .pill, .ops #drop em {
+    --depth: 12px;
+    --tint-start: #85c8ff58;
+    --tint-end: #112c538c;
+    border-radius: 50px;
+    text-shadow: 0 1px 4px #001333;
+  }
+  .home .hero .pill:hover, .home .nav > .pill:hover, .ops #drop:hover em {
+    --tint-start: #85deff90;
+    --tint-end: #235495bf;
+  }
+  .ops .metrics > div:has(.hot) {
+    --tint-start: #a232528c;
+    --tint-end: #300d25c9;
+    border-color: #ff9db07d;
+  }
+  .ops .gauge, .ops .metrics > div {border-radius: 19px; --depth: 15px}
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) {
+    :is(.home .nav > .pill, .hero .pill, .home .destinations a, .home .preview,
+        .home .slide, .ops .metrics > div, .ops .gauge, .ops #drop em) {
+      transform: perspective(850px) translateY(calc(-5px * var(--lift)))
+        rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+        scale(calc(1 + .035 * var(--lift)));
+      transition: border-color .25s, color .25s;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.home .nav > .pill, .hero .pill, .home .destinations a, .home .preview,
+        .home .slide, .ops .metrics > div, .ops .gauge, .ops #drop em)::before {transition: none}
+  }
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    :is(.home .nav > .pill, .hero .pill, .home .destinations a, .home .preview,
+        .home .slide, .ops .metrics > div, .ops .gauge, .ops #drop em) {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background: #11213b;
+    }
+  }
+}
+
+/* Floating lens follows the replay speed, with a wider outline on press. */
+@media screen {
+  .ops .speeds {
+    --slot: calc((100% - 8px) / 3);
+    position: relative;
+    isolation: isolate;
+    border-radius: 40px;
+    gap: 0;
+    min-width: 145px;
+    background: linear-gradient(175deg, #030b1b, #162846);
+    box-shadow: inset 0 3px 8px #010617c9, 0 1px #ecffff33;
+  }
+  .ops .speeds button {
+    flex: 1 1 0;
+    padding: 0;
+    color: #b5c9e2;
+    border-radius: 32px;
+    transition: color .2s, text-shadow .2s;
+  }
+  .ops .speeds button[aria-pressed=true], .ops .speeds button:enabled:hover {
+    color: white;
+    background: transparent;
+    text-shadow: 0 0 8px #cfedff;
+    box-shadow: none;
+  }
+  .ops .speeds::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 1px auto 1px 4px;
+    width: var(--slot);
+    border-radius: 32px;
+    transform: translateX(calc(100% * var(--selected, 1)));
+    background:
+      radial-gradient(ellipse at 28% 0, #fff7, transparent 45%),
+      radial-gradient(ellipse at 77% 105%, #a8eaff80, transparent 38%),
+      linear-gradient(130deg, #9adaff33, #6685c912 58%, #adcfff35);
+    border: 1px solid #dfedff99;
+    box-shadow: inset 1px 1px 2px #fff8, inset -2px -1px 4px #adceffaa,
+      inset 0 -5px 8px #78bfff30, 0 7px 14px #01071788, 0 0 12px #9de2ff22;
+    backdrop-filter: brightness(1.35) saturate(1.4);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ops .speeds::after {
+      transition: transform .48s cubic-bezier(.2,1.55,.32,1), inset .22s, border-radius .22s;
+    }
+    .ops .speeds:has(button:enabled:active)::after {
+      top: -5px;
+      bottom: -5px;
+      border-radius: 50%;
+    }
+    .ops .speeds:has(button:enabled:hover)::after {
+      transform: translateX(calc(100% * var(--hover-slot))) scale(1.12,1.24);
+    }
+    .speeds:has(button:first-child:hover) {--hover-slot: 0}
+    .speeds:has(button:nth-child(2):hover) {--hover-slot: 1}
+    .speeds:has(button:last-child:hover) {--hover-slot: 2}
+  }
+}
+@media screen {
+  .ops .speeds button {position: relative}
+  .ops .speeds button[aria-pressed=true]::before {
+    content: "";
+    position: absolute;
+    bottom: 3px;
+    left: calc(50% - 6px);
+    width: 12px;
+    height: 2px;
+    background: #a9e9ff;
+    border-radius: 2px;
+    box-shadow: 0 0 6px #62cfff;
+  }
+}

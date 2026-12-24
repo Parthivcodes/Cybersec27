@@ -95,7 +95,7 @@ export function results(output, d) {
     classes,
     "p",
     "scope",
-    "Isolation Forest flagged " + pct(d.anomaly_rate) + " of held-out benign flows as outliers.",
+    (d.novelty ? "Isolation Forest and nearest-neighbor checks flagged " : "Isolation Forest flagged ") + pct(d.anomaly_rate) + " of held-out benign flows as outliers.",
   );
   if (d.monday) {
     const m = d.monday;

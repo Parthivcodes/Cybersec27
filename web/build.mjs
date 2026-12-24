@@ -24,7 +24,7 @@ await writeFile(
   "styles.css",
   (
     await Promise.all(
-      ["base", "experience", "studio", "assets"].map((key) => readFile("src/" + key + ".css", "utf8")),
+      ["base", "experience", "studio", "glass", "assets"].map((key) => readFile("src/" + key + ".css", "utf8")),
     )
   )
     .join("\n")

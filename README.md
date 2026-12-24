@@ -22,7 +22,7 @@ cd Cybersec27
 python app.py
 ```
 
-Open [SentinelFlow](http://127.0.0.1:8787/) or [start the reconnaissance demo](http://127.0.0.1:8787/lab?demo=recon). On Windows, use `py -3.12 app.py` if the default Python command opens the Microsoft Store. The [Windows launcher](Start-SentinelFlow.cmd) expects a working `python` command.
+Open [SentinelFlow](http://127.0.0.1:8787/) or [start the reconnaissance demo](http://127.0.0.1:8787/lab?demo=recon). On Windows, use `py -3.12 app.py` if the default Python command opens the Microsoft Store. The [Windows launcher](Start-SentinelFlow.cmd) uses .venv when available and otherwise runs python.
 
 ### Investigate a replay
 
@@ -102,7 +102,7 @@ SentinelFlow has two distinct evaluation paths.
 | Path | Data | How to interpret it |
 | --- | --- | --- |
 | Streaming replay | Six simulated threat classes and a normal baseline | Held-out fixture tests check timing, device and evidence. |
-| Offline analysis | CIC-IDS2017 Friday captures | The classifier achieved **99.73% accuracy** over 13,197 test rows from the same captures as training. Related sessions may cross the split. |
+| Offline analysis | CIC-IDS2017 Friday captures | The classifier achieved **99.70% accuracy** over 13,197 test rows from the same captures as training. Related sessions may cross the split. |
 
 The Friday evaluation has four represented classes. The fifth training label, DoS, has no Friday ground truth. Isolation Forest also flags unusual rows, including some benign ones. See the [evaluation data](evaluation.json) and [audit limitations](PROJECT_CONTEXT.md) before interpreting results on other networks.
 
@@ -125,7 +125,7 @@ The downloader retrieves three Friday CSVs plus Monday and Wednesday CSVs (about
 
 Choose Analyze file. Supply a CSV or JSON array of objects with the eight numeric CICFlowMeter fields shown on screen. Keep original units including microseconds for duration and inter-arrival time. The limit is 32 MB and 50,000 records. Labels are ignored at inference. Invalid numeric rows are skipped. Only load locally trained model files.
 
-The offline analyzer uses a 64-tree Random Forest with balanced class weights for BENIGN, Bot, DDoS, DoS and PortScan. Isolation Forest estimates unusual behavior against benign training rows at 2% contamination. Outliers can be benign. The six live scenario detectors use the separate streaming models described above.
+The offline analyzer uses a 64-tree Random Forest with depth capped at 18 and at least two records per leaf for BENIGN, Bot, DDoS, DoS and PortScan. Baseline review combines an Isolation Forest (0.5% contamination) with a distance check against benign training records. The latter standardizes log-transformed features and compares the third neighbor distance with the 99.5th percentile on a separate eighth of those benign records. Either check can trigger review. Outliers can be benign. The six live scenario detectors use the separate streaming models described above.
 
 Friday preprocessing removes repeated feature vectors and conflicting labels, samples up to 25,000 flows per class, and holds out 25% by stratified random split with seed 27. Related sessions may span both splits. The expanded classifier adds Wednesday examples described below. The performance page reports classifier metrics and the benign outlier rate separately.
 
@@ -185,6 +185,12 @@ Monday validation excludes feature vectors present in Friday training. All remai
 
 Completed uploads and replays include run_id. GET /api/history/{id} opens a saved investigation. Append ?download=1 for a JSON attachment. GET /api/analytics aggregates the last 100 runs by type, lists upload label counts and returns a chronological trend. Flagged counts represent unique review rows for uploads and alert events for replays.
 
+### Validation scope
+
+On 518,676 Monday benign rows the prior expanded classifier flagged 1,538 and the current classifier flagged 1,347. Combined review volume fell from 7,562 to 6,350. On Wednesday the combined checks flagged 2,592/5,491 Slowhttptest and 5,121/10,280 GoldenEye rows. These families were excluded from fitting and inspected during development. A separate Tuesday check after training and exclusion of exact training overlaps flagged 12,887/420,816 benign, 3,988/7,938 FTP-Patator and 42/5,736 SSH-Patator records. These are review rates within CIC-IDS2017. New environments and other traffic families need separate validation.
+
+Use integer packet and byte counts, at least one packet per flow, and lengths compatible with each direction's packet count and maximum. For CIC review examples, optional Timestamp and Flow ID fields are retained. Missing times remain null, missing IDs use row numbers and missing endpoints remain null. Treat exact recurring transfers and single bulk upload warnings marked Review as prompts to check monitoring schedules and backups.
+
 ## Classifier evidence
 
 For each of the first 30 review examples in a batch, the backend follows each Random Forest decision path. It assigns changes in the predicted class score to the feature at each split, then averages across trees. The baseline plus the signed contributions reconstructs the classifier score. The evidence lists the strongest changes in percentage points for positive predictions. These describe model behavior and do not establish causality. Anomaly-only findings use the normal medians for context.
@@ -196,30 +202,30 @@ Double-click Start-SentinelFlow.cmd on Windows. When port 8787 is busy the launc
 
 Select Combined anomalies and choose 4 to 8 workstations. The replay API accepts scenario=mixed and devices=4..8. On smaller networks several signals can share a device. The count applies to simulations only.
 
-In Analyze file, download the simulated JSON sample and upload it to exercise all six detectors without a trained CIC model. For your own passive metadata supply a CSV or JSON array using the sample schema. Use unique string IDs, integer seconds in ascending order, nonnegative byte counts and request counts, boolean flags, DNS entropy in bits per character and packet size spread in bytes. Use endpoint dns, tls or quic for the corresponding evidence. Beaconing groups by source, destination, service and port. Arbitrary address strings are supported. These conventions require preprocessing with a compatible exporter. The detector groups by second and reports each class once per entity. History retains the first 30 alerts and the total. Never upload sensitive identifiers to a shared instance.
+In Analyze file, download the simulated JSON sample and upload it to exercise all six detectors without a trained CIC model. For your own passive metadata supply a CSV or JSON array using the sample schema. Use unique string IDs, integer seconds in ascending order, nonnegative byte counts and request counts, boolean flags, DNS entropy in bits per character and packet size spread in bytes. Use endpoint dns, tls or quic for the corresponding evidence. Beaconing groups by source, destination, service and port. Arbitrary address strings are supported. These conventions require preprocessing with a compatible exporter. The detector groups by second and deduplicates repeated detections per class and entity within the cooldown. History retains the first 30 alerts and the total. Never upload sensitive identifiers to a shared instance.
 
 ## Training and validation
 
-The expanded model uses 78,589 training rows, including 25,000 benign, 12,000 Hulk and 2,000 Slowloris samples from Wednesday. Both attack families map to DoS. Wednesday rows matching the cleaned Friday feature pool are excluded before sampling. The separate Friday-only comparator and expanded classifier are tested on identical rows. The Friday holdout accuracy changed from 99.78% to 99.73%. These are row-level splits with possible session overlap.
+The expanded model uses 78,589 training rows, including 25,000 benign, 12,000 Hulk and 2,000 Slowloris samples from Wednesday. Both attack families map to DoS. Wednesday rows matching the cleaned Friday feature pool are excluded before sampling. The separate Friday-only comparator and expanded classifier are tested on identical rows. The Friday holdout accuracy changed from 99.78% to 99.70%. These are row-level splits with possible session overlap.
 
 | Evaluation group | Eligible rows | Friday-only classifier alerts | Expanded classifier alerts |
 |---|---:|---:|---:|
-| Monday benign | 518,676 | 860 | 1,538 |
-| Wednesday GoldenEye | 10,280 | 0 | 4,818 |
-| Wednesday Slowhttptest | 5,491 | 2 | 786 |
+| Monday benign | 518,676 | 860 | 1,347 |
+| Wednesday GoldenEye | 10,280 | 0 | 4,713 |
+| Wednesday Slowhttptest | 5,491 | 2 | 1,640 |
 | Wednesday Heartbleed | 11 | 0 | 0 |
 
-Monday classifier false positives rose from 0.166% to 0.297%. Including outliers, 7,562 Monday rows required review. The extra false positives are a tradeoff for greater sensitivity to DoS. The table counts any non-benign prediction. It does not measure correct attack subtype attribution. The Wednesday attack families above were excluded from fitting, but Wednesday results informed training choices. Independent validation on another network remains outstanding. Neither fitted detector scores nor classifier votes are calibrated probabilities.
+Monday classifier false positives rose from 0.166% to 0.260%. Including outliers, 6,350 Monday rows required review. The extra false positives are a tradeoff for greater sensitivity to DoS. The table counts any non-benign prediction. It does not measure correct attack subtype attribution. The Wednesday attack families above were excluded from fitting, but Wednesday results informed training choices. Independent validation on another network remains outstanding. Neither fitted detector scores nor classifier votes are calibrated probabilities.
 
 Run the five [Jupyter notebooks](notebooks/) in order with Python 3.12 after downloading and training. Install requirements-notebooks.txt and run python -m jupyterlab. Notebook 03 fits in memory. Notebook 05 verifies the locally trained model against the report generation. Only load trusted local model files.
 
 ## Passive inputs and limitations
 
-Analyze file accepts classic PCAP 2.4 with Ethernet, a single VLAN tag or raw IP. Limits are 32 MB and 50,000 packets. The reader extracts IPv4 or IPv6 TCP and UDP metadata, initial SYN counts, simple UDP DNS question statistics, TLS record headers and possible QUIC versions. Unsupported records are skipped and counted. Packet lengths are declared IP lengths. Reverse bytes are counted once within a matching second. A missing reverse direction can inflate apparent transfer asymmetry. There is no stream reassembly, decryption, PCAPNG, IPv4 fragment reassembly, IPv6 extension-header traversal, JA3/JA4 computation or native NetFlow/IPFIX decoder. TLS and QUIC profiles are coarse record properties. Rare profiles and repeated sizes can warrant review without proving malware.
+Analyze file accepts classic PCAP 2.4 with Ethernet, a single VLAN tag or raw IP. Limits are 32 MB and 50,000 packets. The reader extracts IPv4 or IPv6 TCP and UDP metadata, initial SYN counts, simple UDP DNS question statistics, TLS record headers and possible QUIC versions. Unsupported records are skipped and counted. Packet lengths are declared IP lengths. Reverse bytes are counted once within a matching second. A missing reverse direction can inflate apparent transfer asymmetry. There is no stream reassembly, decryption, PCAPNG, IPv4 fragment reassembly, IPv6 extension-header traversal, JA4 computation or native NetFlow/IPFIX decoder. Complete TLS ClientHello messages in one record provide a JA3 identifier. Other profiles use coarse record properties or a QUIC version candidate. Rare profiles and repeated sizes can warrant review without proving malware.
 
 Metadata accepts optional protocol, destination_port, syn_count, dns_name, dns_bigrams, tls_profile and gap_ms. A provided DNS name supplies its own length, entropy and distinct bigram count. Device histories cover up to 60 seconds. A busy responsive destination receives less flood weight. Direct evidence of large asymmetric transfers is checked separately from device totals. Six-pattern tests use generated records and controlled address substitutions. They cannot establish real-world detection rates.
 
-For read-only incremental processing, pipe one ordered metadata JSON object per line into python stream.py. Each new second flushes the preceding batch. EOF flushes the last batch. Alerts go to stdout. Detector state resets at a second boundary after 50,000 records. No sensor connection, active packet generation or dashboard history is involved.
+For read-only incremental processing, pipe one ordered metadata JSON object per line into python stream.py. A new second, EOF or a one-second wall-clock deadline flushes the batch. The deadline starts after parsing its first record. Detector processing and input queueing add time. Late rows in the current second extend its observations. Older seconds and duplicate IDs within a second are rejected. Alerts go to stdout. The adapter accepts up to 50,000 records per second and carries history across batches. Before each update it evicts stale connections after 300 seconds and devices after 60 seconds, trimming each cache to 100,000 keys. Repeated class/entity alerts have a 300-second cooldown subject to cache eviction. No sensor connection, active packet generation or dashboard history is involved.
 
 For the larger synthetic benchmark run python benchmark.py --background 1000. The same Windows test machine processed 1,607,416 generated records at 109,000 flows/s over 50 unpaced runs. Detection plus alert serialization p50/p95/p99 was 1.90/3.31/4.06 ms per batch. All 150 expected category alerts appeared with zero extras. This excludes GUI, transport and file classification.
 
@@ -227,7 +233,7 @@ For the larger synthetic benchmark run python benchmark.py --background 1000. Th
 
 Analyze a CSV or JSON file, then use its Replay link. The lab selects the latest replayable upload by default. Choose an earlier file by investigation number or reopen it from History. Reports saved before this feature need one fresh upload. The fallback options are the Friday holdout and explicitly generated simulations.
 
-- CIC replay preserves valid input order in up to 32 batches. Activity filters show rows matching the model predictions. A benign classifier result with an Isolation Forest flag appears under Baseline outlier. Label columns never select the activity. Include Source IP and Destination IP, Src IP and Dst IP, or source and destination for topology. Without paired IDs the console shows batch counts.
+- CIC replay preserves valid input order in up to 32 batches. Activity filters show rows matching the model predictions. A benign classifier result with a novelty flag appears under Baseline outlier. Label columns never select the activity. Include Source IP and Destination IP, Src IP and Dst IP, or source and destination for topology. Without paired IDs the console shows batch counts.
 - Metadata replay groups ordered observed seconds into up to 32 frames. The six detectors process the original records before grouping. Filtering selects evidence and preserves surrounding traffic. Inspecting an alert opens its frame. Empty time gaps are compressed.
 - The diagram uses up to 12 layout slots, grouping lower-priority endpoints when needed. Every frame counts all alerts and displays up to three examples per class. Filenames, endpoint identifiers, aggregated connections and sample evidence are stored locally with each of the last 100 investigations. Raw files are not stored. A replay uses the predictions saved at upload, so retrain and upload again to compare models.
 - GET /api/uploads lists sources. GET /api/replay?scenario=upload&run=1&activity=all&speed=2 streams a saved investigation by ID. Replay does not insert a duplicate investigation.

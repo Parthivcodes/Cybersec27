@@ -8,15 +8,15 @@
   ],
   "matrix": [
     [
-      6225,
-      17,
+      6231,
+      16,
       0,
-      8,
+      3,
       0
     ],
     [
-      2,
-      295,
+      4,
+      293,
       0,
       0,
       0
@@ -36,24 +36,24 @@
       0
     ],
     [
-      3,
+      5,
       0,
       0,
-      2,
-      395
+      7,
+      388
     ]
   ],
   "metrics": {
     "BENIGN": {
-      "precision": 0.9985563041385948,
-      "recall": 0.996,
-      "f1-score": 0.9972765139378404,
+      "precision": 0.99791800128123,
+      "recall": 0.99696,
+      "f1-score": 0.9974387706098927,
       "support": 6250.0
     },
     "Bot": {
-      "precision": 0.9455128205128205,
-      "recall": 0.9932659932659933,
-      "f1-score": 0.9688013136288999,
+      "precision": 0.948220064724919,
+      "recall": 0.9865319865319865,
+      "f1-score": 0.966996699669967,
       "support": 297.0
     },
     "DDoS": {
@@ -70,21 +70,21 @@
     },
     "PortScan": {
       "precision": 1.0,
-      "recall": 0.9875,
-      "f1-score": 0.9937106918238994,
+      "recall": 0.97,
+      "f1-score": 0.9847715736040609,
       "support": 400.0
     },
-    "accuracy": 0.997272107297113,
+    "accuracy": 0.9970447829052057,
     "macro avg": {
-      "precision": 0.9860172811628538,
-      "recall": 0.9940314983164984,
-      "f1-score": 0.9898671042394653,
+      "precision": 0.9865345165015372,
+      "recall": 0.9882129966329967,
+      "f1-score": 0.9872217353627856,
       "support": 13197.0
     },
     "weighted avg": {
-      "precision": 0.9980900362626751,
-      "recall": 0.997272107297113,
-      "f1-score": 0.9976658209277851,
+      "precision": 0.9978486676692422,
+      "recall": 0.9970447829052057,
+      "f1-score": 0.9974311074752268,
       "support": 13197.0
     }
   },
@@ -100,8 +100,14 @@
     "Bwd Packet Length Max",
     "Flow IAT Mean"
   ],
-  "anomaly_rate": 0.01888,
+  "anomaly_rate": 0.00896,
   "validation": "Friday holdout (four supported classes), seed 27",
+  "novelty": {
+    "distance_threshold": 0.7070691951779446,
+    "neighbors": 3,
+    "quantile": 0.995,
+    "isolation_contamination": 0.005
+  },
   "training_counts": {
     "BENIGN": 43750,
     "DDoS": 18750,
@@ -110,53 +116,53 @@
     "Bot": 889
   },
   "friday_only_accuracy": 0.9978025308782299,
-  "generation": "fed57712e8674bbaa2e1c06baee60198",
+  "generation": "470bcf55101e4e3c95280b54220be177",
   "monday": {
     "rows": 518676,
     "friday_only": 860,
     "excluded_overlap": 11227,
-    "classifier_false_positives": 1538,
-    "outliers": 6024,
-    "flagged": 7562,
-    "false_positive_rate": 0.0029652422707046404,
-    "review_rate": 0.014579429161943101
+    "classifier_false_positives": 1347,
+    "outliers": 5148,
+    "flagged": 6350,
+    "false_positive_rate": 0.0025969969692062095,
+    "review_rate": 0.012242710285419029
   },
   "wednesday": {
     "excluded": 214914,
     "labels": {
       "BENIGN": {
         "rows": 293267,
-        "classified": 556,
-        "outliers": 5504,
-        "flagged": 6060,
+        "classified": 375,
+        "outliers": 3054,
+        "flagged": 3400,
         "friday_only": 368
       },
       "DoS slowloris": {
         "rows": 3427,
-        "classified": 3416,
-        "outliers": 0,
-        "flagged": 3416,
+        "classified": 3415,
+        "outliers": 1989,
+        "flagged": 3415,
         "friday_only": 1
       },
       "DoS Slowhttptest": {
         "rows": 5491,
-        "classified": 786,
-        "outliers": 0,
-        "flagged": 786,
+        "classified": 1640,
+        "outliers": 2352,
+        "flagged": 2592,
         "friday_only": 2
       },
       "DoS Hulk": {
         "rows": 165313,
-        "classified": 163458,
-        "outliers": 0,
-        "flagged": 163458,
+        "classified": 163195,
+        "outliers": 62895,
+        "flagged": 163206,
         "friday_only": 2707
       },
       "DoS GoldenEye": {
         "rows": 10280,
-        "classified": 4818,
-        "outliers": 0,
-        "flagged": 4818,
+        "classified": 4713,
+        "outliers": 943,
+        "flagged": 5121,
         "friday_only": 0
       },
       "Heartbleed": {

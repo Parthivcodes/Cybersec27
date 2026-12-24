@@ -5,7 +5,8 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 import joblib
-from sklearn.ensemble import RandomForestClassifier, IsolationForest
+from sklearn.ensemble import RandomForestClassifier
+from novelty import Novelty
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
 
@@ -24,6 +25,11 @@ def clean(frame):
         raise ValueError("Missing columns: " + ", ".join(sorted(missing)))
     values = frame[FEATURES].apply(pd.to_numeric, errors="coerce")
     valid = np.isfinite(values).all(axis=1) & (values >= 0).all(axis=1) & (values < 1e18).all(axis=1)
+    valid &= (values.iloc[:, 1] + values.iloc[:, 2]) > 0
+    for direction in (1, 2):
+        packets, length, maximum = (values.iloc[:, direction + offset] for offset in (0, 2, 4))
+        valid &= (packets % 1 == 0) & (length % 1 == 0) & (maximum % 1 == 0)
+        valid &= (maximum <= length) & (length <= packets.astype(float) * maximum)
     return values.loc[valid]
 
 
@@ -95,7 +101,9 @@ def validate_wednesday(path, friday, forest, isolation, comparator=None):
     return dict(excluded=skipped, labels=counts, seen_families=["DoS Hulk", "DoS slowloris"])
 
 
-def classifier():
+def classifier(legacy=False):
+    if not legacy:
+        return RandomForestClassifier(n_estimators=64, max_depth=18, min_samples_leaf=2, random_state=27)
     return RandomForestClassifier(n_estimators=64, max_depth=14, min_samples_leaf=3,
                                   class_weight="balanced", random_state=27)
 
@@ -144,11 +152,11 @@ def expand_training(data, x, y):
 
 def train():
     data, x, test, y, truth = training_split()
-    comparator = classifier().fit(x, y)
+    comparator = classifier(legacy=True).fit(x, y)
     x, y, known = expand_training(data, x, y)
     forest = classifier().fit(x, y)
     baseline = x[y == "BENIGN"]
-    isolation = IsolationForest(contamination=.02, random_state=27).fit(baseline)
+    isolation = Novelty().fit(baseline)
     predicted = forest.predict(test)
     metrics = classification_report(truth, predicted, labels=forest.classes_, output_dict=True, zero_division=0)
     metrics["accuracy"] = float((truth == predicted).mean())
@@ -160,6 +168,8 @@ def train():
                   train=len(x), test=len(test), features=FEATURES,
                   anomaly_rate=float((isolation.predict(test[truth == "BENIGN"]) == -1).mean()))
     report["validation"] = "Friday holdout (four supported classes), seed 27"
+    report["novelty"] = {"distance_threshold": isolation.threshold, "neighbors": 3,
+                         "quantile": .995, "isolation_contamination": .005}
     report["training_counts"] = y.value_counts().to_dict()
     report["friday_only_accuracy"] = float((comparator.predict(test) == truth).mean())
     report["generation"] = uuid4().hex
@@ -211,7 +221,8 @@ def score_contributions(forest, values, classes):
 
 def analyze(frame, bundle=None, snapshot=None):
     bundle = active_model() if bundle is None else bundle
-    values = clean(frame.reset_index(drop=True))
+    frame = frame.reset_index(drop=True).rename(columns=lambda name: str(name).strip())
+    values = clean(frame)
     if values.empty or len(frame) > 50000:
         raise ValueError("Supply 1–50,000 rows with valid numeric flow features.")
     forest, isolation, reference = bundle[:3]
@@ -235,7 +246,30 @@ def analyze(frame, bundle=None, snapshot=None):
                    if abs(effects[i]) >= 0.0005]
         if reasons and labels[index] != "BENIGN":
             evidence.insert(0, f"{labels[index]} score drivers (percentage points): " + ", ".join(reasons))
-        examples.append(dict(baseline_score=float(base[position]),
+        anomaly_only = labels[index] == "BENIGN"
+        if unusual[index] and isinstance(isolation, Novelty):
+            point = values.iloc[[index]]
+            distance = isolation.distance(point)[0]
+            evidence.append(f"Third benign neighbor distance {distance:.4g}, review threshold {isolation.threshold:.4g}")
+            if distance <= isolation.threshold:
+                evidence.append("Isolation Forest flagged this row for review.")
+        original = frame.iloc[row.name]
+        timestamp = original.get("Timestamp")
+        timestamp = None if pd.isna(timestamp) else str(timestamp)[:128]
+        flow_id = original.get("Flow ID")
+        if pd.isna(flow_id) or not str(flow_id).strip():
+            flow_id = f"Row {int(row.name)+1}"
+        entity = None
+        for src, dst in [("Source IP", "Destination IP"), ("Src IP", "Dst IP"), ("source", "destination")]:
+            identity = original.get(dst if labels[index] in ("DoS", "DDoS") else src)
+            if pd.notna(identity):
+                entity = str(identity)[:128]
+                break
+        examples.append(dict(timestamp=timestamp, flow_id=str(flow_id)[:128], entity=entity,
+                             threat_class="outlier" if anomaly_only else str(labels[index]),
+                             severity="review" if anomaly_only else "high",
+                             confidence=None if anomaly_only else float(probabilities[index].max()),
+                             baseline_score=float(base[position]),
                              contributions=dict(zip(FEATURES, effects.tolist())),
                              row=int(row.name)+1, label=str(labels[index]),
                              score=float(probabilities[index].max()), unusual=bool(unusual[index]),

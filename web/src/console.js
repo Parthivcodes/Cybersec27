@@ -84,7 +84,16 @@ function addAlert(alert) {
   entry.className = "alert";
   entry.open = upload ? !alertList.children.length : scenario.value !== "cic2017";
   const title = document.createElement("summary");
-  title.textContent = alert.label;
+  title.textContent = alert.severity === "review" ? "Review · " + alert.label : alert.label;
+  if (alert.severity === "review") entry.classList.add("needs-review");
+  if (noEndpoints()) {
+    title.className = "prediction-alert";
+    title.insertAdjacentHTML("afterbegin", icon("pulse"));
+    const detail = document.createElement("small");
+    const score = alert.confidence == null ? "Review" : Math.round(alert.confidence * 100) + "%";
+    detail.textContent = alert.flow_id + " · " + score;
+    title.append(detail);
+  }
   const entity = document.createElement("div");
   entity.className = "entity";
   const node = upload ? alert.node : alert.entity;
@@ -123,23 +132,78 @@ function addAlert(alert) {
   if (!upload && !paused && scenario.value !== "cic2017") animate(entry, { opacity: [0, 1], y: [20, 0] }, { duration: 0.5 });
 }
 
+const predictionStyles = {
+  BENIGN: ["#77dafa", "pulse", "Benign"],
+  DoS: ["#ff839e", "layers", "DoS"],
+  DDoS: ["#ffae75", "layers", "DDoS"],
+  Bot: ["#bea3ff", "scan", "Bot"],
+  PortScan: ["#f6d67d", "scan", "Port scan"],
+  outlier: ["#7be4be", "pulse", "Baseline outlier"],
+};
+
+function previewCounts() {
+  const counts = {};
+  // Saved uploads expose activity totals in their option captions.
+  for (const [key, caption] of Object.entries(upload?.activities ?? {})) {
+    if (scenario.value !== "all" && scenario.value !== key) continue;
+    const match = caption.match(/[(]([0-9]+)[)]$/);
+    if (match) counts[key] = Number(match[1]);
+  }
+  return counts;
+}
+
 function showFrame(tick) {
   if (!noEndpoints()) return;
-  byId("sources").textContent = "No endpoint pairs in this dataset.";
   const panel = byId("distribution");
-  panel.replaceChildren();
-  const caption = document.createElement("p");
-  caption.textContent = tick ? tick.mark + " · " + tick.flows + " flows" : "Start replay to see predictions by batch.";
-  panel.append(caption);
-  for (const [label, count] of Object.entries(tick?.counts || {})) {
-    const row = document.createElement("label");
-    row.textContent = label + " · " + count.toLocaleString();
-    const bar = document.createElement("progress");
-    bar.max = Math.max(1, tick.flows);
-    bar.value = count;
-    row.append(bar);
-    panel.append(row);
+  const sources = byId("sources");
+  const counts = tick ? tick.counts : previewCounts();
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  const caption = tick ? tick.mark : upload ? "File preview" : "Friday holdout";
+  const totals = {};
+  for (const frame of frames) {
+    for (const [key, value] of Object.entries(frame.counts)) {
+      totals[key] = (totals[key] ?? 0) + value;
+    }
   }
+  byId("frame-time").textContent = frames.length ? "All processed frames" : "Awaiting replay";
+  sources.replaceChildren();
+  if (!frames.length) sources.textContent = "Class totals will update as each batch arrives.";
+  if (frames.length && !Object.keys(totals).length) sources.textContent = "No matching flows yet.";
+  if (!panel.firstElementChild) {
+    panel.innerHTML = '<div class="batch-ring"><div>' + icon("layers") +
+      '<strong></strong><small></small></div></div><div class="batch-key"><h3></h3><div></div></div>';
+  }
+  const ring = panel.firstElementChild;
+  ring.querySelector("strong").textContent = !tick && !upload ? "Ready" : total.toLocaleString();
+  ring.querySelector("small").textContent = !tick && !upload ? "Replay" : total === 1 ? "Flow" : "Flows";
+  panel.querySelector("h3").textContent = caption;
+  const key = panel.querySelector(".batch-key > div");
+  key.replaceChildren();
+  if (!total) key.textContent = tick ? "No matching flows in this batch." : "Start replay to see class predictions.";
+  let offset = 0;
+  const segments = [];
+  for (const [label, [color, glyph, name]] of Object.entries(predictionStyles)) {
+    if (totals[label]) {
+      const line = document.createElement("div");
+      line.className = "batch-total";
+      line.style.setProperty("--tone", color);
+      line.innerHTML = icon(glyph) + name + "<b>" + totals[label].toLocaleString() + "</b>";
+      sources.append(line);
+    }
+    const n = counts[label];
+    if (!n) continue;
+    const share = n / total * 100;
+    segments.push(color + " " + offset + "% " + (offset + share) + "%");
+    offset += share;
+    const row = document.createElement("div");
+    row.className = "batch-row";
+    row.style.setProperty("--tone", color);
+    row.innerHTML = icon(glyph) + "<span>" + name + "</span><b>" + n.toLocaleString() +
+      "</b><small>" + Number(share.toFixed(1)) + "%</small><i></i>";
+    row.querySelector("i").style.setProperty("--share", share + "%");
+    key.append(row);
+  }
+  ring.style.setProperty("--segments", segments.length ? "conic-gradient(" + segments.join(",") + ")" : "#284765");
 }
 
 function renderTick({ second, flows, alerts: newAlerts, links: latestLinks, counts, first, last, alert_count = newAlerts.length }) {
@@ -628,7 +692,7 @@ fetch("/api/scenarios")
     if (model.replay) source.add(new Option("CIC-IDS2017 · Friday holdout", "holdout"));
     if (query.has("upload") && !uploads.has(query.get("upload"))) throw Error("Upload expired. Analyze the file again.");
     source.value = query.get("upload") ?? (files.length ? String(files[0].id) : model.replay ? "holdout" : "demo");
-    if (query.has("demo") && !files.length) source.value = "demo";
+    if (query.has("demo") && !query.has("upload")) source.value = "demo";
     source.onchange = (event) => {
       if (event) {
         const url = new URL(location.href);
@@ -656,6 +720,7 @@ fetch("/api/scenarios")
       for (const [key, name] of Object.entries(config.nodes)) byId("node").add(new Option(name, key));
       devices.parentElement.hidden = source.value !== "demo";
       for (const el of document.querySelectorAll(".map .legend,.map .actions,.map .inspect,#topology")) el.hidden = noEndpoints();
+      document.querySelector("#frame-time").previousElementSibling.textContent = noEndpoints() ? "Prediction totals" : "Top sources";
       byId("distribution").hidden = !noEndpoints();
       document.querySelector(".map h2").textContent = noEndpoints() ? "Predictions by batch" : "Network topology";
       document.querySelector(".map .legend span").textContent = upload ? "Endpoint" : "Device";
@@ -676,8 +741,10 @@ fetch("/api/scenarios")
       records = alerts = 0;
       highlighted = new Set();
       alertList.replaceChildren();
+      byId("distribution").replaceChildren();
       renderTick({second:-1, flows:0, alerts:[], links:[]});
       byId("empty").querySelector("h3").textContent = "Ready to replay";
+      byId("empty").querySelector("p").textContent = "Start replay to inspect detection evidence.";
       setRunning(false);
       setStatus("Ready to replay");
     };
@@ -694,8 +761,10 @@ fetch("/api/scenarios")
       };
       tabs.append(btn);
     }
-    speed.onchange = () =>
+    speed.onchange = () => {
+      tabs.style.setProperty("--selected", speed.selectedIndex);
       Array.from(tabs.children).forEach((b, i) => b.setAttribute("aria-pressed", i === speed.selectedIndex));
+    };
     speed.onchange();
     byId("progress").max = config.duration;
     scenario.disabled = play.disabled = false;
