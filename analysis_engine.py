@@ -27,8 +27,9 @@ def clean(frame):
     return values.loc[valid]
 
 
-def validate_background(path, training, forest, isolation):
+def validate_background(path, training, forest, isolation, comparator=None):
     known = pd.MultiIndex.from_frame(training)
+    friday_only = 0
     rows = matches = classified = outliers = flagged = 0
     for chunk in pd.read_csv(path, encoding="latin1", chunksize=25000,
                              usecols=lambda c: c.strip() in FEATURES + ["Label"]):
@@ -41,6 +42,8 @@ def validate_background(path, training, forest, isolation):
         values = values.loc[~overlap]
         if values.empty:
             continue
+        if comparator is not None:
+            friday_only += int((comparator.predict(values) != "BENIGN").sum())
         positive = forest.predict(values) != "BENIGN"
         unusual = isolation.predict(values) == -1
         rows += len(values)
@@ -49,7 +52,7 @@ def validate_background(path, training, forest, isolation):
         flagged += int((positive | unusual).sum())
     if not rows:
         raise ValueError("No new Monday rows")
-    return dict(rows=rows, excluded_overlap=matches, classifier_false_positives=classified,
+    return dict(rows=rows, friday_only=friday_only, excluded_overlap=matches, classifier_false_positives=classified,
                 outliers=outliers, flagged=flagged, false_positive_rate=classified / rows,
                 review_rate=flagged / rows)
 
@@ -64,7 +67,7 @@ def active_model():
     return load_generation(stat.st_mtime_ns, stat.st_size)
 
 
-def validate_wednesday(path, friday, forest, isolation):
+def validate_wednesday(path, friday, forest, isolation, comparator=None):
     """Measure review rates, not class accuracy, on unfamiliar Wednesday traffic."""
     known = pd.MultiIndex.from_frame(friday[FEATURES])
     counts = {}
@@ -79,18 +82,25 @@ def validate_wednesday(path, friday, forest, isolation):
             continue
         classified = forest.predict(values) != "BENIGN"
         unusual = isolation.predict(values) == -1
+        previous = comparator.predict(values) != "BENIGN" if comparator is not None else classified
         truth = chunk.loc[values.index, "Label"].str.strip()
         for label in truth.unique():
             mask = truth.to_numpy() == label
             entry = counts.setdefault(label, dict(rows=0, classified=0, outliers=0, flagged=0))
             entry["rows"] += int(mask.sum())
+            entry["friday_only"] = entry.get("friday_only", 0) + int(previous[mask].sum())
             entry["classified"] += int(classified[mask].sum())
             entry["outliers"] += int(unusual[mask].sum())
             entry["flagged"] += int((classified | unusual)[mask].sum())
-    return dict(excluded=skipped, labels=counts)
+    return dict(excluded=skipped, labels=counts, seen_families=["DoS Hulk", "DoS slowloris"])
 
 
-def train():
+def classifier():
+    return RandomForestClassifier(n_estimators=64, max_depth=14, min_samples_leaf=3,
+                                  class_weight="balanced", random_state=27)
+
+
+def training_split():
     parts = []
     for path in sorted(MODEL.parent.glob("Friday*.csv")):
         raw = pd.read_csv(path, encoding="latin1", usecols=lambda c: c.strip() in FEATURES + ["Label"])
@@ -108,24 +118,57 @@ def train():
                         for _, group in data.groupby("Label")])
     x, test, y, truth = train_test_split(sample[FEATURES], sample.Label, test_size=.25,
                                          random_state=27, stratify=sample.Label)
-    forest = RandomForestClassifier(n_estimators=64, max_depth=14, min_samples_leaf=3,
-                                    class_weight="balanced", random_state=27).fit(x, y)
+    return data, x, test, y, truth
+
+
+def expand_training(data, x, y):
+    """Reserve whole DoS families and all Monday traffic for evaluation."""
+    path = MODEL.parent / "Wednesday-workingHours.pcap_ISCX.csv"
+    raw = pd.read_csv(path, encoding="latin1", usecols=lambda c: c.strip() in FEATURES + ["Label"])
+    raw.columns = raw.columns.str.strip()
+    values = clean(raw)
+    values["Label"] = raw.loc[values.index, "Label"].str.strip()
+    values = values.drop_duplicates(FEATURES + ["Label"]).drop_duplicates(FEATURES, keep=False)
+    values = values.loc[~pd.MultiIndex.from_frame(values[FEATURES]).isin(pd.MultiIndex.from_frame(data[FEATURES]))]
+    parts = []
+    for label, n in [("BENIGN", 25000), ("DoS Hulk", 12000), ("DoS slowloris", 2000)]:
+        group = values.loc[values.Label == label]
+        if group.empty:
+            raise ValueError("Missing Wednesday group: " + label)
+        parts.append(group.sample(n=min(n, len(group)), random_state=27))
+    extra = pd.concat(parts)
+    return (pd.concat([x, extra[FEATURES]], ignore_index=True),
+            pd.concat([y, extra.Label.replace({"DoS Hulk": "DoS", "DoS slowloris": "DoS"})], ignore_index=True),
+            pd.concat([data, extra], ignore_index=True))
+
+
+def train():
+    data, x, test, y, truth = training_split()
+    comparator = classifier().fit(x, y)
+    x, y, known = expand_training(data, x, y)
+    forest = classifier().fit(x, y)
     baseline = x[y == "BENIGN"]
     isolation = IsolationForest(contamination=.02, random_state=27).fit(baseline)
     predicted = forest.predict(test)
-    metrics = classification_report(truth, predicted, output_dict=True, zero_division=0)
+    metrics = classification_report(truth, predicted, labels=forest.classes_, output_dict=True, zero_division=0)
+    metrics["accuracy"] = float((truth == predicted).mean())
+    supported = [metrics[label] for label in forest.classes_ if metrics[label]["support"]]
+    for key in ("precision", "recall", "f1-score"):
+        metrics["macro avg"][key] = float(np.mean([row[key] for row in supported]))
     matrix = confusion_matrix(truth, predicted, labels=forest.classes_)
     report = dict(labels=forest.classes_.tolist(), matrix=matrix.tolist(), metrics=metrics,
                   train=len(x), test=len(test), features=FEATURES,
                   anomaly_rate=float((isolation.predict(test[truth == "BENIGN"]) == -1).mean()))
-    report["validation"] = "Friday stratified holdout, seed 27"
+    report["validation"] = "Friday holdout (four supported classes), seed 27"
+    report["training_counts"] = y.value_counts().to_dict()
+    report["friday_only_accuracy"] = float((comparator.predict(test) == truth).mean())
     report["generation"] = uuid4().hex
     monday = MODEL.parent / "Monday-WorkingHours.pcap_ISCX.csv"
     if monday.exists():
-        report["monday"] = validate_background(monday, x, forest, isolation)
+        report["monday"] = validate_background(monday, x, forest, isolation, comparator)
     wednesday = MODEL.parent / "Wednesday-workingHours.pcap_ISCX.csv"
     if wednesday.exists():
-        report["wednesday"] = validate_wednesday(wednesday, data, forest, isolation)
+        report["wednesday"] = validate_wednesday(wednesday, known, forest, isolation, comparator)
     # Keep a small balanced replay sample separate from model training.
     replay_rows = test.assign(Label=truth).groupby("Label").sample(n=240, random_state=27)
     replay_rows = replay_rows.sample(frac=1, random_state=27).reset_index(drop=True)

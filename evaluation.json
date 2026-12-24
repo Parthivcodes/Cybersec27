@@ -3,18 +3,21 @@
     "BENIGN",
     "Bot",
     "DDoS",
+    "DoS",
     "PortScan"
   ],
   "matrix": [
     [
-      6232,
+      6225,
       17,
-      1,
+      0,
+      8,
       0
     ],
     [
       2,
       295,
+      0,
       0,
       0
     ],
@@ -22,20 +25,29 @@
       4,
       0,
       6246,
+      0,
       0
     ],
     [
-      5,
       0,
       0,
+      0,
+      0,
+      0
+    ],
+    [
+      3,
+      0,
+      0,
+      2,
       395
     ]
   ],
   "metrics": {
     "BENIGN": {
-      "precision": 0.9982380265897806,
-      "recall": 0.99712,
-      "f1-score": 0.9976787000720403,
+      "precision": 0.9985563041385948,
+      "recall": 0.996,
+      "f1-score": 0.9972765139378404,
       "support": 6250.0
     },
     "Bot": {
@@ -45,10 +57,16 @@
       "support": 297.0
     },
     "DDoS": {
-      "precision": 0.9998399231631183,
+      "precision": 1.0,
       "recall": 0.99936,
-      "f1-score": 0.9995999039769544,
+      "f1-score": 0.9996798975672215,
       "support": 6250.0
+    },
+    "DoS": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 0.0
     },
     "PortScan": {
       "precision": 1.0,
@@ -56,21 +74,21 @@
       "f1-score": 0.9937106918238994,
       "support": 400.0
     },
-    "accuracy": 0.9978025308782299,
+    "accuracy": 0.997272107297113,
     "macro avg": {
-      "precision": 0.9858976925664298,
-      "recall": 0.9943114983164982,
-      "f1-score": 0.9899476523754485,
+      "precision": 0.9860172811628538,
+      "recall": 0.9940314983164984,
+      "f1-score": 0.9898671042394653,
       "support": 13197.0
     },
     "weighted avg": {
-      "precision": 0.9978634912213326,
-      "recall": 0.9978025308782299,
-      "f1-score": 0.9978184088947153,
+      "precision": 0.9980900362626751,
+      "recall": 0.997272107297113,
+      "f1-score": 0.9976658209277851,
       "support": 13197.0
     }
   },
-  "train": 39589,
+  "train": 78589,
   "test": 13197,
   "features": [
     "Flow Duration",
@@ -82,57 +100,76 @@
     "Bwd Packet Length Max",
     "Flow IAT Mean"
   ],
-  "anomaly_rate": 0.01792,
-  "validation": "Friday stratified holdout, seed 27",
-  "generation": "f5a8d1f7e9b34fd3a08d7c0b3610f5ac",
+  "anomaly_rate": 0.01888,
+  "validation": "Friday holdout (four supported classes), seed 27",
+  "training_counts": {
+    "BENIGN": 43750,
+    "DDoS": 18750,
+    "DoS": 14000,
+    "PortScan": 1200,
+    "Bot": 889
+  },
+  "friday_only_accuracy": 0.9978025308782299,
+  "generation": "fed57712e8674bbaa2e1c06baee60198",
   "monday": {
-    "rows": 521116,
-    "excluded_overlap": 8787,
-    "classifier_false_positives": 860,
-    "outliers": 6561,
-    "flagged": 7420,
-    "false_positive_rate": 0.0016503043468248913,
-    "review_rate": 0.014238672387721736
+    "rows": 518676,
+    "friday_only": 860,
+    "excluded_overlap": 11227,
+    "classifier_false_positives": 1538,
+    "outliers": 6024,
+    "flagged": 7562,
+    "false_positive_rate": 0.0029652422707046404,
+    "review_rate": 0.014579429161943101
   },
   "wednesday": {
-    "excluded": 172858,
+    "excluded": 214914,
     "labels": {
       "BENIGN": {
-        "rows": 320387,
-        "classified": 404,
-        "outliers": 6441,
-        "flagged": 6844
+        "rows": 293267,
+        "classified": 556,
+        "outliers": 5504,
+        "flagged": 6060,
+        "friday_only": 368
       },
       "DoS slowloris": {
-        "rows": 5790,
-        "classified": 1,
+        "rows": 3427,
+        "classified": 3416,
         "outliers": 0,
-        "flagged": 1
+        "flagged": 3416,
+        "friday_only": 1
       },
       "DoS Slowhttptest": {
         "rows": 5491,
-        "classified": 2,
+        "classified": 786,
         "outliers": 0,
-        "flagged": 2
+        "flagged": 786,
+        "friday_only": 2
       },
       "DoS Hulk": {
-        "rows": 177886,
-        "classified": 2932,
-        "outliers": 8,
-        "flagged": 2940
+        "rows": 165313,
+        "classified": 163458,
+        "outliers": 0,
+        "flagged": 163458,
+        "friday_only": 2707
       },
       "DoS GoldenEye": {
         "rows": 10280,
-        "classified": 0,
-        "outliers": 99,
-        "flagged": 99
+        "classified": 4818,
+        "outliers": 0,
+        "flagged": 4818,
+        "friday_only": 0
       },
       "Heartbleed": {
         "rows": 11,
         "classified": 0,
         "outliers": 11,
-        "flagged": 11
+        "flagged": 11,
+        "friday_only": 0
       }
-    }
+    },
+    "seen_families": [
+      "DoS Hulk",
+      "DoS slowloris"
+    ]
   }
 }

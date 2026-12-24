@@ -11,6 +11,23 @@ class PatternTests(unittest.TestCase):
     def setUpClass(cls):
         cls.models = fit_models()
 
+    def test_busy_network(self):
+        from fixtures import replay
+        for scenario in ("normal", "mixed"):
+            for seed in (824, 825, 826):
+                detector = Detector(self.models)
+                events = [a for t, batch in replay(scenario, seed, background=1000)
+                          for a in detector.update(t, batch)]
+                self.assertCountEqual([a["threat_class"] for a in events],
+                                      LABELS.keys() if scenario == "mixed" else [])
+                self.assertTrue(all(a["timestamp"] >= 8 + seed % 3 for a in events))
+
+    def test_read_only_feed(self):
+        import json
+        from stream import consume
+        found = list(consume(map(json.dumps, sample()), self.models))
+        self.assertCountEqual([a["threat_class"] for a in found], LABELS.keys())
+
     def test_address_independence(self):
         for prefix in ("192.0.2.1", "2001:db8::1"):
             names = {}

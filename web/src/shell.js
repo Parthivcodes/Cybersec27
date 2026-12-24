@@ -119,7 +119,8 @@ if (document.querySelector("#report")) {
       if (data.seed != null) build(meta, "small", "", "Seed " + data.seed);
       if (data.devices) build(meta, "small", "", data.devices + " workstations");
       if (data.kind === "Metadata") build(meta, "small", "", "Metadata detectors");
-      build(meta, "small", "", data.rows + " flows inspected");
+      build(meta, "small", "", data.rows + (data.scenario === "Passive PCAP" ? " packets inspected" : " flows inspected"));
+      if (data.scenario === "Passive PCAP") build(meta, "small", "", data.skipped + " unsupported packets skipped");
       const count = data.alert_count ?? data.alerts.length;
       build(meta, "small", "", count === 1 ? "1 alert" : count + " alerts");
       if (count > data.alerts.length) build(meta, "small", "", "First " + data.alerts.length + " shown");
@@ -172,7 +173,8 @@ if (document.querySelector("#report")) {
     upload.classList.add("busy");
     statusLine.textContent = "Analyzing flows…";
     try {
-      const type = file.name.toLowerCase().endsWith(".json") ? "application/json" : "text/csv";
+      const type = /[.](pcap|cap)$/i.test(file.name) ? "application/vnd.tcpdump.pcap" :
+        file.name.toLowerCase().endsWith(".json") ? "application/json" : "text/csv";
       const data = await request("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": type, "X-File-Name": encodeURIComponent(file.name) },
@@ -260,7 +262,7 @@ if (document.querySelector("#report")) {
     drop.querySelector("strong").textContent = f?.name || "Drop your flow file here";
     drop.querySelector("span").textContent = f
       ? (f.size / 1000000).toFixed(2) + " MB · Ready to analyze"
-      : "CSV or JSON · 50,000 flows · 32 MB maximum";
+      : "CSV, JSON or PCAP · 50,000 flows · 32 MB maximum";
     drop.querySelector("em").textContent = f ? "Replace file" : "Browse files";
     output.replaceChildren();
     statusLine.textContent = "";

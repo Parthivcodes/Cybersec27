@@ -13,6 +13,7 @@ from fixtures import replay
 def main():
     parser = argparse.ArgumentParser(description="Measure the replay engine without playback delays")
     parser.add_argument("--target", type=int, default=1000, help="minimum average flow records per second")
+    parser.add_argument("--background", type=int, choices=(100, 1000), default=100)
     args = parser.parse_args()
     models = fit_models()
     flows_processed = 0
@@ -25,7 +26,7 @@ def main():
         expected = Counter(LABELS.keys() if scenario == "mixed" else ())
         observed = Counter()
         detector = Detector(models)
-        for second, flows in replay(scenario, seed, background=100, devices=4 + seed % 5):
+        for second, flows in replay(scenario, seed, background=args.background, devices=4 + seed % 5):
             batch_start = perf_counter()
             alerts = detector.update(second, flows)
             json.dumps(alerts)
@@ -39,7 +40,7 @@ def main():
     print(f"Flow records: {flows_processed:,} | Measured time: {elapsed:.3f}s")
     q = quantiles(times, n=100)
     print(platform.platform(), platform.processor(), platform.python_version())
-    print("25 mixed + 25 normal simulated runs, 4-8 devices, 100 background flows/tick")
+    print(f"25 mixed + 25 normal simulated runs, 4-8 devices, {args.background} background flows/tick")
     print(f"Average: {throughput:,.0f} flows/s including generation")
     print(f"Detection + alert JSON ms p50={q[49]:.2f} p95={q[94]:.2f} p99={q[98]:.2f} max={max(times):.2f}")
     print("Missed", dict(missed), "Unexpected", dict(unexpected))

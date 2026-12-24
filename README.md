@@ -26,7 +26,7 @@ Open [SentinelFlow](http://127.0.0.1:8787/) or [start the reconnaissance demo](h
 
 ### Investigate a replay
 
-1. In **Replay console**, run *Normal activity* at 4× to see a baseline. Then run *Network reconnaissance*.
+1. In **Replay console**, select **Simulation** and run *Normal activity* at 4× to see a baseline. Then run *Network reconnaissance*.
 2. Watch Workstation 7 turn red. The alert explains how many destination and service pairs the detector saw in one second.
 3. After the run, select the red volume bar or **Inspect node**. The map shows connections at that second. The counters summarize the entire run.
 4. Open **Investigations** to filter completed runs, expand the evidence or export JSON and PDF. Try *Blind detection* to hide the scenario until completion.
@@ -42,7 +42,7 @@ Drag the scene or focus the map and use the arrow keys. Zoom with the controls, 
 
 ![Local archive filtered to replays, with a saved alert expanded](docs/ui/archive.jpg)
 
-Each run covers 32 simulated seconds. Only the active browser session holds the per-second frames. SQLite retains up to 100 completed summaries, including up to 30 flagged examples per upload.
+Each run covers 32 simulated seconds. Generated frames are session-only. Upload frames are retained with their investigation. SQLite retains up to 100 completed summaries, including up to 30 flagged examples per upload.
 
 </details>
 
@@ -75,6 +75,10 @@ The illustrations explain patterns. The console draws its links from the replay 
 ```mermaid
 flowchart LR
   A[Simulated flows] --> B[One-second batches]
+  K[Classic PCAP] --> L[Packet metadata]
+  L --> B
+  M[Ordered metadata files] --> B
+  N[JSON Lines via stdin] --> O[Windowed detectors and stdout]
   B --> C[Feature windows]
   C --> D[Six fitted scores]
   D --> E[Alert and evidence]
@@ -85,7 +89,7 @@ flowchart LR
   E --> J
 ```
 
-[fixtures.py](fixtures.py) supplies fictional records. [detector.py](detector.py) fits six scoring models across 24 deterministic seeds. Each compares a log-transformed feature with a normal reference and a typical positive peak. Beaconing uses seven seconds of history. A score of 0.65 can trigger one alert per category and entity per run.
+[fixtures.py](fixtures.py) supplies fictional records. [detector.py](detector.py) fits six scoring models across 24 deterministic seeds. Each compares a log-transformed feature with a normal reference and a typical positive peak. Beaconing tracks the latest eight observations per connection across up to 300 seconds. A score of 0.65 can trigger one alert per category and entity per run.
 
 An alert records relative time, a contributing flow ID, class, device, severity, score and observations. Scores describe simulated patterns and have no real-world probability calibration.
 
@@ -98,9 +102,9 @@ SentinelFlow has two distinct evaluation paths.
 | Path | Data | How to interpret it |
 | --- | --- | --- |
 | Streaming replay | Six simulated threat classes and a normal baseline | Held-out fixture tests check timing, device and evidence. |
-| Offline analysis | CIC-IDS2017 Friday captures | The classifier achieved **99.78% accuracy** over 13,197 test rows from the same captures as training. Related sessions may cross the split. |
+| Offline analysis | CIC-IDS2017 Friday captures | The classifier achieved **99.73% accuracy** over 13,197 test rows from the same captures as training. Related sessions may cross the split. |
 
-The offline result applies to four labels only. Isolation Forest also flags unusual rows, including some benign ones. See the [evaluation data](evaluation.json) and [audit limitations](PROJECT_CONTEXT.md) before interpreting results on other networks.
+The Friday evaluation has four represented classes. The fifth training label, DoS, has no Friday ground truth. Isolation Forest also flags unusual rows, including some benign ones. See the [evaluation data](evaluation.json) and [audit limitations](PROJECT_CONTEXT.md) before interpreting results on other networks.
 
 [![Model results with accuracy, macro metrics, confusion matrix and benchmark](docs/ui/model.jpg)](evaluation.json)
 
@@ -117,13 +121,13 @@ Run from the project directory with Python 3.12. Keep the generated data directo
     python analysis_engine.py
     python app.py --open
 
-The downloader retrieves three Friday CSVs plus Monday and Wednesday validation CSVs (about 615 MB total, Python 3.12 recommended, SHA-256 checked) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
+The downloader retrieves three Friday CSVs plus Monday and Wednesday CSVs (about 615 MB total, Python 3.12 recommended, SHA-256 checked) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
 
 Choose Analyze file. Supply a CSV or JSON array of objects with the eight numeric CICFlowMeter fields shown on screen. Keep original units including microseconds for duration and inter-arrival time. The limit is 32 MB and 50,000 records. Labels are ignored at inference. Invalid numeric rows are skipped. Only load locally trained model files.
 
-The offline analyzer uses a 64-tree Random Forest with balanced class weights for BENIGN, Bot, DDoS and PortScan. Isolation Forest estimates unusual behavior against benign training rows at 2% contamination. Outliers can be benign. The six live scenario detectors use the separate streaming models described above.
+The offline analyzer uses a 64-tree Random Forest with balanced class weights for BENIGN, Bot, DDoS, DoS and PortScan. Isolation Forest estimates unusual behavior against benign training rows at 2% contamination. Outliers can be benign. The six live scenario detectors use the separate streaming models described above.
 
-Training removes repeated feature vectors and conflicting labels, samples up to 25,000 flows per class, and holds out 25% by stratified random split with seed 27. Related sessions may span both splits. Results in evaluation.json describe the same Friday captures. The performance page reports classifier metrics and the benign outlier rate separately.
+Friday preprocessing removes repeated feature vectors and conflicting labels, samples up to 25,000 flows per class, and holds out 25% by stratified random split with seed 27. Related sessions may span both splits. The expanded classifier adds Wednesday examples described below. The performance page reports classifier metrics and the benign outlier rate separately.
 
 Training replaces the local model and regenerates evaluation.json. Keep trusted model artifacts, investigation data and uploads local. Use this prototype on localhost for a single user.
 
@@ -138,7 +142,7 @@ python benchmark.py
 
 Four tests cover 84 held-out replays, HTTP behavior and streaming. The fixture checks require correct positive alerts within six simulated seconds of onset. HTTP tests write local history, so use a disposable copy to preserve prior runs.
 
-On 24 December 2026, Windows 11 with Python 3.12.10 on Intel64 Family 6 Model 186 processed **167,382 records at 109,789 flows/s** across 25 mixed and 25 benign synthetic runs. The benchmark uses 4 to 8 workstations and 100 background flows per tick. All 150 expected alerts appeared without extra alerts. Generation is included in throughput. Batch detection plus JSON serialization took 0.28 ms at p50, 0.56 ms at p95 and 0.76 ms at p99. This short, unpaced test excludes transport, browser rendering and CIC inference.
+On 24 December 2026, Windows 11 with Python 3.12.10 on Intel64 Family 6 Model 186 processed **167,382 records at 69,541 flows/s** across 25 mixed and 25 benign synthetic runs. The benchmark uses 4 to 8 workstations and 100 background flows per tick. All 150 expected alerts appeared without extra alerts. Generation is included in throughput. Batch detection plus JSON serialization took 0.54 ms at p50, 1.25 ms at p95 and 1.86 ms at p99. This short, unpaced test excludes transport, browser rendering and CIC inference.
 
 ## Repository guide
 
@@ -192,11 +196,32 @@ Double-click Start-SentinelFlow.cmd on Windows. When port 8787 is busy the launc
 
 Select Combined anomalies and choose 4 to 8 workstations. The replay API accepts scenario=mixed and devices=4..8. On smaller networks several signals can share a device. The count applies to simulations only.
 
-In Analyze file, download the simulated JSON sample and upload it to exercise all six detectors without a trained CIC model. For your own passive metadata supply a CSV or JSON array with exactly the sample fields. Use unique string IDs, integer seconds in ascending order, nonnegative byte counts and request counts, boolean flags, DNS entropy in bits per character and packet size spread in bytes. Use endpoint dns or tls for the corresponding evidence and destination external for the beacon detector. These conventions require preprocessing with a compatible exporter. The detector groups by second and reports each class once per entity. History retains the first 30 alerts and the total. Never upload sensitive identifiers to a shared instance.
+In Analyze file, download the simulated JSON sample and upload it to exercise all six detectors without a trained CIC model. For your own passive metadata supply a CSV or JSON array using the sample schema. Use unique string IDs, integer seconds in ascending order, nonnegative byte counts and request counts, boolean flags, DNS entropy in bits per character and packet size spread in bytes. Use endpoint dns, tls or quic for the corresponding evidence. Beaconing groups by source, destination, service and port. Arbitrary address strings are supported. These conventions require preprocessing with a compatible exporter. The detector groups by second and reports each class once per entity. History retains the first 30 alerts and the total. Never upload sensitive identifiers to a shared instance.
 
-## Cross-day check
+## Training and validation
 
-Wednesday evaluation excludes invalid records and feature vectors overlapping the cleaned Friday pool. Its unseen attack classes are evaluated for the fraction flagged by either model. Only 1 of 5,790 Slowloris flows triggered review. This limits claims about generalization. Wednesday does not validate all six simulated signatures. See evaluation.json for the complete breakdown. Retraining replaces the local report and model together with a matching generation ID.
+The expanded model uses 78,589 training rows, including 25,000 benign, 12,000 Hulk and 2,000 Slowloris samples from Wednesday. Both attack families map to DoS. Wednesday rows matching the cleaned Friday feature pool are excluded before sampling. The separate Friday-only comparator and expanded classifier are tested on identical rows. The Friday holdout accuracy changed from 99.78% to 99.73%. These are row-level splits with possible session overlap.
+
+| Evaluation group | Eligible rows | Friday-only classifier alerts | Expanded classifier alerts |
+|---|---:|---:|---:|
+| Monday benign | 518,676 | 860 | 1,538 |
+| Wednesday GoldenEye | 10,280 | 0 | 4,818 |
+| Wednesday Slowhttptest | 5,491 | 2 | 786 |
+| Wednesday Heartbleed | 11 | 0 | 0 |
+
+Monday classifier false positives rose from 0.166% to 0.297%. Including outliers, 7,562 Monday rows required review. The extra false positives are a tradeoff for greater sensitivity to DoS. The table counts any non-benign prediction. It does not measure correct attack subtype attribution. The Wednesday attack families above were excluded from fitting, but Wednesday results informed training choices. Independent validation on another network remains outstanding. Neither fitted detector scores nor classifier votes are calibrated probabilities.
+
+Run the five [Jupyter notebooks](notebooks/) in order with Python 3.12 after downloading and training. Install requirements-notebooks.txt and run python -m jupyterlab. Notebook 03 fits in memory. Notebook 05 verifies the locally trained model against the report generation. Only load trusted local model files.
+
+## Passive inputs and limitations
+
+Analyze file accepts classic PCAP 2.4 with Ethernet, a single VLAN tag or raw IP. Limits are 32 MB and 50,000 packets. The reader extracts IPv4 or IPv6 TCP and UDP metadata, initial SYN counts, simple UDP DNS question statistics, TLS record headers and possible QUIC versions. Unsupported records are skipped and counted. Packet lengths are declared IP lengths. Reverse bytes are counted once within a matching second. A missing reverse direction can inflate apparent transfer asymmetry. There is no stream reassembly, decryption, PCAPNG, IPv4 fragment reassembly, IPv6 extension-header traversal, JA3/JA4 computation or native NetFlow/IPFIX decoder. TLS and QUIC profiles are coarse record properties. Rare profiles and repeated sizes can warrant review without proving malware.
+
+Metadata accepts optional protocol, destination_port, syn_count, dns_name, dns_bigrams, tls_profile and gap_ms. A provided DNS name supplies its own length, entropy and distinct bigram count. Device histories cover up to 60 seconds. A busy responsive destination receives less flood weight. Direct evidence of large asymmetric transfers is checked separately from device totals. Six-pattern tests use generated records and controlled address substitutions. They cannot establish real-world detection rates.
+
+For read-only incremental processing, pipe one ordered metadata JSON object per line into python stream.py. Each new second flushes the preceding batch. EOF flushes the last batch. Alerts go to stdout. Detector state resets at a second boundary after 50,000 records. No sensor connection, active packet generation or dashboard history is involved.
+
+For the larger synthetic benchmark run python benchmark.py --background 1000. The same Windows test machine processed 1,607,416 generated records at 109,000 flows/s over 50 unpaced runs. Detection plus alert serialization p50/p95/p99 was 1.90/3.31/4.06 ms per batch. All 150 expected category alerts appeared with zero extras. This excludes GUI, transport and file classification.
 
 ## Replay an uploaded file
 

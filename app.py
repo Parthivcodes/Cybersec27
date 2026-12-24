@@ -71,8 +71,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/analyze":
             return self.send_json({"error": "Unknown route"}, 404)
-        if self.headers.get_content_type() not in ("text/csv", "application/json"):
-            return self.send_json({"error": "Choose CSV or JSON"}, 415)
+        if self.headers.get_content_type() not in ("text/csv", "application/json", "application/vnd.tcpdump.pcap"):
+            return self.send_json({"error": "Choose CSV, JSON or PCAP"}, 415)
         if not UPLOAD_SLOTS.acquire(blocking=False):
             return self.send_json({"error": "Analysis busy. Retry shortly."}, 503)
         try:
@@ -93,7 +93,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             filename = unquote(self.headers.get("X-File-Name", "Uploaded flows"))
             filename = "".join(c for c in filename if c.isprintable())[:120]
             is_csv = self.headers.get_content_type() == "text/csv"
-            if is_csv:
+            is_pcap = self.headers.get_content_type() == "application/vnd.tcpdump.pcap"
+            if is_pcap:
+                from capture import capture_rows
+                rows, skipped = capture_rows(body)
+                fields = rows[0]
+            elif is_csv:
                 reader = csv.DictReader(io.TextIOWrapper(io.BytesIO(body), encoding="utf-8-sig", newline=""))
                 fields = [key.strip() for key in reader.fieldnames or []]
                 if len(set(fields)) != len(fields):
@@ -111,6 +116,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 fields = rows[0] if rows else {}
             if "second" in fields:
                 result = inspect_metadata(rows, self.server.models, snapshot)
+                if is_pcap:
+                    result.update(scenario="Passive PCAP", skipped=skipped)
                 result["upload"] = filename
                 result["run_id"] = history(result, snapshot=snapshot.build(filename))
                 return self.send_json(result)

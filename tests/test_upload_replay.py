@@ -43,6 +43,14 @@ class UploadedReplayTests(unittest.TestCase):
             events = [json.loads(line[6:]) for line in response if line.startswith(b"data: ")]
         return events[:-1], events[-1]
 
+    def test_pcap_upload(self):
+        from test_capture import fixture
+        upload = self.upload(fixture(), "application/vnd.tcpdump.pcap")
+        ticks, result = self.play(upload["run_id"])
+        self.assertEqual(result["rows"], 2)
+        self.assertEqual(upload["scenario"], "Passive PCAP")
+        self.assertEqual(len(ticks), 2)
+
     def test_sources_filters_persistence_and_expiry(self):
         data = sample()
         original = self.upload(json.dumps(data).encode())

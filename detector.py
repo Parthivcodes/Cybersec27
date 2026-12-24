@@ -41,12 +41,17 @@ def extract_features(current, history):
         syn = sum(f.syn_count for f in flows)
         udp = sum(f.requests for f in flows if f.protocol.lower() == "udp")
         rate = requests * min(sources / 8, 1)
+        # A busy destination returning substantial responses to a small client
+        # pool is weak flood evidence. Keep SYN pressure as a separate signal.
+        responded = sum(f.requests for f in flows if f.bytes_in >= f.bytes_out and f.bytes_in > 0)
+        if requests and responded / requests >= .7:
+            rate *= min(1, sources / 32)
         if syn >= 100 and syn >= requests * .85:
             rate = max(rate, syn)
         yield Evidence("flood", destination, flows[-1].id, rate,
                        (f"{requests:,} requests recorded in 1 second", f"{sources} distinct sources",
                         f"Source entropy {entropy(f.source for f in flows):.2f} bits",
-                        f"{syn} initial SYNs and {udp} UDP records"))
+                        f"{syn} initial SYNs and {udp} UDP records", f"{responded} requests with substantial responses"))
 
     for source, flows in by_source.items():
         endpoints = len({(flow.destination, flow.destination_port or flow.endpoint) for flow in flows})
@@ -60,6 +65,14 @@ def extract_features(current, history):
         yield Evidence("exfil", source, flows[-1].id, outbound * min(ratio / 12, 1),
                        (f"{outbound:,} outbound bytes in 1 second", f"{ratio:.1f}× outbound to inbound ratio"))
 
+        # Preserve evidence for a large asymmetric transfer even if other
+        # connections on the device simultaneously receive large downloads.
+        transfers = [f for f in flows if f.bytes_out >= 50000 and f.bytes_out >= 12*max(1, f.bytes_in)]
+        if transfers:
+            sent = sum(f.bytes_out for f in transfers)
+            yield Evidence("exfil", source, transfers[-1].id, sent,
+                           (f"{sent:,} outbound bytes across {len(transfers)} large asymmetric records",
+                            "Each record sent at least 12 times its received volume"))
         dns = [flow for flow in flows if flow.endpoint == "dns"]
         if dns:
             longest = max(flow.dns_length for flow in dns)

@@ -49,7 +49,7 @@ export function results(output, d) {
       fmt(d.train) +
       " training flows  /  " +
       fmt(d.test) +
-      " test flows. Both sets come from the same Friday captures. Performance on other networks is unknown.",
+      " Friday test flows. Training includes Friday and Wednesday. Friday has four represented labels. Macro scores exclude absent classes.",
   );
   const pair = build(output, "div", "comparison");
   const matrix = build(pair, "section", "report-panel");
@@ -83,7 +83,7 @@ export function results(output, d) {
     const m = d.metrics[name],
       box = build(classes, "details", "class-row");
     const head = build(box, "summary", "");
-    strip(head, name, pct(m["f1-score"]) + " F1", m["f1-score"], colors[i]);
+    strip(head, name, m.support ? pct(m["f1-score"]) + " F1" : "No Friday samples", m["f1-score"], colors[i % colors.length]);
     build(
       box,
       "p",
@@ -102,28 +102,28 @@ export function results(output, d) {
     build(classes, "h3", "", "Monday · benign traffic check");
     build(classes, "p", "scope", fmt(m.rows) + " unseen benign flows · " +
       pct(m.false_positive_rate) + " classifier false positives · " +
-      pct(m.review_rate) + " flagged including outliers");
+      pct(m.review_rate) + " flagged including outliers. Friday-only classifier false positives on the same rows: " + fmt(m.friday_only ?? 0));
   }
   if (d.wednesday) {
     const section = build(output, "section", "report-panel");
     build(section, "small", "", "03 / Wednesday capture");
-    build(section, "h3", "", "Review rates on a different day");
-    build(section, "p", "scope", "Each bar includes classifier alerts and outliers. The attack labels below were absent from training. A flag does not identify the correct attack type. Excluded " + fmt(d.wednesday.excluded) + " invalid or overlapping flows.");
+    build(section, "h3", "", "Wednesday review rates");
+    build(section, "p", "scope", "Each bar includes classifier alerts and outliers. Training included Wednesday benign, Hulk and Slowloris examples. GoldenEye, Slowhttptest and Heartbleed were withheld. A flag does not identify the correct attack type. Excluded " + fmt(d.wednesday.excluded) + " invalid or overlapping flows.");
     Object.entries(d.wednesday.labels).forEach(([label, stats], i) => {
       const row = build(section, "details", "class-row");
       const head = build(row, "summary", "");
       strip(head, label, pct(stats.flagged / stats.rows), stats.flagged / stats.rows, colors[i % colors.length]);
-      build(row, "p", "", fmt(stats.flagged) + " of " + fmt(stats.rows) + " flagged. Classifier alerts: " + fmt(stats.classified) + ". Outliers: " + fmt(stats.outliers) + ". These can overlap.");
+      build(row, "p", "", fmt(stats.flagged) + " of " + fmt(stats.rows) + " flagged. Classifier alerts: " + fmt(stats.classified) + ". Outliers: " + fmt(stats.outliers) + ". These can overlap. Friday-only classifier alerts on these same rows: " + fmt(stats.friday_only ?? 0) + ".");
     });
   }
   const bench = build(output, "section", "report-panel benchmark");
   const intro = build(bench, "div", "");
   build(intro, "small", "", "04 / Recorded 24 Dec 2026");
-  build(intro, "h3", "", "109,789 simulated flows/s");
+  build(intro, "h3", "", "69,541 simulated flows/s");
   build(intro, "p", "", "167,382 flows across 25 combined and 25 normal runs on Windows 11, Python 3.12.10. Includes generation, detection and alert serialization. Excludes file inference, transport and rendering.");
   const chart = build(bench, "div", "runs");
-  [0.28, 0.56, 0.76].forEach((v, i) =>
-    strip(chart, ["p50", "p95", "p99"][i] + " detection + JSON", v + " ms", v, colors[i]),
+  [0.54, 1.25, 1.86].forEach((v, i) =>
+    strip(chart, ["p50", "p95", "p99"][i] + " detection + JSON", v + " ms", v / 2, colors[i]),
   );
 }
 export function archive(output, runs) {

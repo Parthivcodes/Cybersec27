@@ -4,7 +4,7 @@ from fixtures import LABELS, NODES
 
 ENDPOINTS = {"Source IP", "Destination IP", "Src IP", "Dst IP", "source", "destination"}
 CIC = {"BENIGN": "Benign", "Bot": "Bot", "PortScan": "Port scan",
-       "DDoS": "DDoS", "outlier": "Baseline outlier"}
+       "DDoS": "DDoS", "DoS": "DoS", "outlier": "Baseline outlier"}
 
 
 class Snapshot:
@@ -50,7 +50,7 @@ class Snapshot:
             self.activities[label] += 1
             alerts = []
             if label != "BENIGN":
-                entity = edge[int(label == "DDoS")] if edge else None
+                entity = edge[int(label in {"DDoS", "DoS"})] if edge else None
                 if entity:
                     self.focus[entity] += 1
                 tick = i * min(32, len(values)) // len(values)

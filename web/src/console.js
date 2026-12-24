@@ -100,7 +100,7 @@ function addAlert(alert) {
   const confidence = document.createElement("div");
   confidence.className = "confidence";
   confidence.style.setProperty("--amount", Math.round(alert.confidence * 100) + "%");
-  confidence.innerHTML = "<span>Model confidence</span><b>" + Math.round(alert.confidence * 100) + "%</b>";
+  confidence.innerHTML = "<span>Detection score</span><b>" + Math.round(alert.confidence * 100) + "%</b>";
   if (alert.confidence == null) confidence.textContent = "Anomaly only · review required";
   const evidence = document.createElement("ul");
   for (const fact of alert.evidence) {
@@ -226,7 +226,7 @@ form.addEventListener("submit", (event) => {
     }
     finish(
         scenario.value === "blind"
-          ? "Revealed · " + JSON.parse(event.data).scenario + " · " + alerts + " alerts"
+          ? "Revealed · " + JSON.parse(event.data).scenario + " · " + alerts + (alerts === 1 ? " alert" : " alerts")
           : "Replay complete",
       );
   });
