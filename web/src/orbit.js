@@ -1,7 +1,9 @@
 import * as T from "three";
-import night from "./2k_earth_nightmap.jpg";
-import clouds from "./2k_earth_clouds.jpg";
-import land from "./2k_earth_daymap.jpg";
+import moon from "./assets/2k_moon.jpg";
+import { arrival } from "./arrival.js";
+import night from "./assets/2k_earth_nightmap.jpg";
+import clouds from "./assets/2k_earth_clouds.jpg";
+import land from "./assets/2k_earth_daymap.jpg";
 import { animate, stagger, inView } from "motion";
 const $ = (s) => document.querySelector(s),
   tau = Math.PI * 2;
@@ -19,7 +21,7 @@ function planet(scene) {
     m.anisotropy = 4;
     return { value: m };
   };
-  const uniforms = { lightsMap: map(night), clouds: map(clouds), land: map(land), clock: { value: 0 } };
+  const uniforms = { lunar: map(moon), blend: { value: 0 }, lightsMap: map(night), clouds: map(clouds), land: map(land), clock: { value: 0 } };
   const earth = new T.Mesh(
     new T.SphereGeometry(1, 192, 128),
     new T.ShaderMaterial({
@@ -27,7 +29,7 @@ function planet(scene) {
       vertexShader: vertex,
       fragmentShader: `
  varying vec3 norm; varying vec2 vUv;
- uniform sampler2D lightsMap,clouds,land; uniform float clock;
+ uniform sampler2D lightsMap,clouds,land,lunar; uniform float clock,blend;
  void main(){
  vec3 n=normalize(norm); float rim=1.-max(0.,n.z);
  float day=.11+.89*smoothstep(-.3,1.,dot(n,normalize(vec3(-.36,1.,-.13))));
@@ -39,7 +41,11 @@ function planet(scene) {
  vec3 color=vec3(.005,.012,.026)+day*vec3(.125,.26,.5)*(.11+earth*1.45+cloud*.76);
  color+=vec3(.62,.82,1.0)*city*(1.-.55*cloud);
  color+=vec3(.085,.25,.63)*pow(rim,3.)+vec3(.42,.84,1.)*pow(rim,15.);
- gl_FragColor=vec4(color,1.);}`,
+ float rock=texture2D(lunar,vUv).r;
+ float relief=clamp((rock-.36)*1.75+.35,.04,1.);
+ vec3 surface=vec3(.004,.009,.024)+vec3(.31,.45,.73)*relief*day;
+ surface+=vec3(.08,.21,.63)*pow(rim,4.)+vec3(.56,.78,1.)*pow(rim,22.);
+ gl_FragColor=vec4(mix(color,surface,blend),1.);}`,
     }),
   );
   root.add(earth);
@@ -127,7 +133,9 @@ function planet(scene) {
     routes.push({ path, packet });
   }
   scene.add(root);
-  return (time, x, y, size, phase) => {
+  return (time, x, y, size, phase, lunar) => {
+    uniforms.blend.value = lunar;
+    net.visible = lunar < .45;
     uniforms.clock.value = time;
     root.position.set(x, y, -4);
     root.scale.setScalar(size);
@@ -254,11 +262,12 @@ export function orbit(paused) {
     sensor = $("#sensor");
   const nav = [...document.querySelectorAll(".rail a")];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const opening = arrival(paused);
   if (!reduced) {
     animate(
       ".hero-body > *",
       { opacity: [0, 1], y: [36, 0] },
-      { duration: 0.85, delay: stagger(0.09, { startDelay: 0.08 }), ease: [0.18, 0.74, 0.15, 1] },
+      { duration: 0.85, delay: stagger(0.09, { startDelay: opening.active ? 1.35 : 0.08 }), ease: [0.18, 0.74, 0.15, 1] },
     );
     inView(".showcase:not(#coverage)", (section) => {
       if (!paused())
@@ -341,7 +350,10 @@ export function orbit(paused) {
       mobile = a < 0.98;
     flight = paused() || Math.abs(flight - p) > 1.8 ? p : mix(flight, p, 1 - Math.exp(-dt / 80));
     const phase = paused() ? (p < 0.62 ? 0 : p < 1.8 ? 1 : 2.4) : flight;
-    const intro = paused() ? 1 : smooth(0, 1.55, now / 1000);
+    const elapsed = opening.elapsed(now);
+    const intro = 1 - Math.pow(1 - smooth(1, 4.1, elapsed), 2);
+    const lunar = 1 - smooth(3.45, 5.25, elapsed);
+    $("#arrival-sound").hidden = p > .18;
     const into = smooth(0, 1.25, phase),
       out = smooth(1.3, 2.34, phase),
       tail = smooth(2.6, 4.55, phase);
@@ -360,13 +372,14 @@ export function orbit(paused) {
     nav.forEach((el, i) => el.classList.toggle("active", i === chapter));
     if (!renderer) return;
     const size = mix(mobile ? 0.67 : 1.13, 0.85, into) + tail * 0.35;
-    const top = mix(mobile ? 0.21 : 0.265, 0.66, into) + 0.32 * (1 - intro) + out * 0.06 - 0.16 * tail;
+    const top = mix(mobile ? 0.21 : 0.265, 0.66, into) + 0.89 * (1 - intro) + out * 0.06 - 0.16 * tail;
     globe(
       time,
       a * (mix(mobile ? 0.25 : 0.31, 0.015, into) + 0.19 * out - 0.47 * tail) + mouse.x * 0.022,
       0.5 - top - size + mouse.y * 0.018,
       size,
       phase,
+      lunar,
     );
     lens(phase, time, a, mobile, mouse);
     stars.rotation.z = time * 0.003 - phase * 0.09;

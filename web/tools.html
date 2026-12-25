@@ -21,14 +21,14 @@
       <form hidden id="upload" class="panel">
         <label id="drop"
           ><i data-icon="upload"></i><strong>Drop your flow file here</strong>
-          <span>CSV, JSON or PCAP · Up to 50,000 flows and 32 MB</span><em>Browse files</em
+          <span>CIC CSV up to 5 GB · Metadata CSV, JSON or PCAP up to 32 MB / 50,000 rows</span><em>Browse files</em
           ><input required type="file" accept=".csv,.json,.pcap,.cap"
         /></label>
         <div>
           <small>Input schema &nbsp; / &nbsp; 08 fields</small>
           <h2>Required CIC flow fields</h2>
           <p>
-            Keep duration and inter-arrival time in microseconds. Use a JSON array of objects or a CSV with
+            Use the full CICFlowMeter CSV for extended analysis. Keep duration and inter-arrival time in microseconds. Use a JSON array of objects or a CSV with
             headers. Classic Ethernet or raw IP PCAP files use passive packet metadata detectors (50,000 packets maximum).
           </p>
           <div id="fields"></div>

@@ -7,6 +7,7 @@ import pandas as pd
 import joblib
 from sklearn.ensemble import RandomForestClassifier
 from novelty import Novelty
+from flow_analysis.flow_features import EXTRA, extended_inputs
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
 
@@ -219,21 +220,28 @@ def score_contributions(forest, values, classes):
     return baseline / len(forest.estimators_), contributions / len(forest.estimators_)
 
 
-def analyze(frame, bundle=None, snapshot=None):
+def analyze(frame, bundle=None, snapshot=None, *, offset=0, evaluation=None, values=None):
     bundle = active_model() if bundle is None else bundle
     frame = frame.reset_index(drop=True).rename(columns=lambda name: str(name).strip())
-    values = clean(frame)
+    if values is None:
+        values = clean(frame)
     if values.empty or len(frame) > 50000:
         raise ValueError("Supply 1–50,000 rows with valid numeric flow features.")
     forest, isolation, reference = bundle[:3]
-    probabilities = forest.predict_proba(values)
+    inputs = values
+    if len(bundle) >= 6 and set(EXTRA).issubset(frame):
+        forest = bundle[5]
+        inputs = extended_inputs(frame, values)
+    probabilities = forest.predict_proba(inputs)
     labels = forest.classes_[probabilities.argmax(axis=1)]
+    if evaluation is not None:
+        evaluation.update(frame.loc[values.index, "Label"], labels)
     unusual = isolation.predict(values) == -1
     flagged = np.flatnonzero((labels != "BENIGN") | unusual)
     examples = []
     selected = flagged[:30]
     if selected.size:
-        base, contributions = score_contributions(forest, values.iloc[selected],
+        base, contributions = score_contributions(forest, inputs.iloc[selected],
                                                   probabilities[selected].argmax(axis=1))
     for position, index in enumerate(selected):
         row = values.iloc[index]
@@ -242,7 +250,7 @@ def analyze(frame, bundle=None, snapshot=None):
                     for name in delta.nlargest(3).index]
         effects = contributions[position]
         strongest = np.argsort(-np.abs(effects))[:3]
-        reasons = [f"{FEATURES[i]} {effects[i] * 100:+.1f} pp" for i in strongest
+        reasons = [f"{inputs.columns[i]} {effects[i] * 100:+.1f} pp" for i in strongest
                    if abs(effects[i]) >= 0.0005]
         if reasons and labels[index] != "BENIGN":
             evidence.insert(0, f"{labels[index]} score drivers (percentage points): " + ", ".join(reasons))
@@ -258,7 +266,7 @@ def analyze(frame, bundle=None, snapshot=None):
         timestamp = None if pd.isna(timestamp) else str(timestamp)[:128]
         flow_id = original.get("Flow ID")
         if pd.isna(flow_id) or not str(flow_id).strip():
-            flow_id = f"Row {int(row.name)+1}"
+            flow_id = f"Row {int(row.name)+1+offset}"
         entity = None
         for src, dst in [("Source IP", "Destination IP"), ("Src IP", "Dst IP"), ("source", "destination")]:
             identity = original.get(dst if labels[index] in ("DoS", "DDoS") else src)
@@ -270,8 +278,8 @@ def analyze(frame, bundle=None, snapshot=None):
                              severity="review" if anomaly_only else "high",
                              confidence=None if anomaly_only else float(probabilities[index].max()),
                              baseline_score=float(base[position]),
-                             contributions=dict(zip(FEATURES, effects.tolist())),
-                             row=int(row.name)+1, label=str(labels[index]),
+                             contributions=dict(zip(inputs.columns, effects.tolist())),
+                             row=int(row.name)+1+offset, label=str(labels[index]),
                              score=float(probabilities[index].max()), unusual=bool(unusual[index]),
                              evidence=evidence))
     if snapshot is not None:

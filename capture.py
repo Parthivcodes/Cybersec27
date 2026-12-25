@@ -118,9 +118,17 @@ def packet(raw, link, number):
     service = "tcp" if tcp else "udp"
     name, rare = "", False
     profile = "unknown"
-    if not tcp and port == 53:
+    # Accept alternate UDP ports only for a complete, single IN question.
+    alternate_dns = (not tcp and port not in (443, 5353, 5355) and len(data) >= 17 and
+                     data[2] & 0xf8 == 0 and data[4:10] == bytes.fromhex("000100000000")
+                     and data[-2:] == b"\x00\x01")
+    if not tcp and (port == 53 or alternate_dns):
         service = "dns"
         name, rare = question(data)
+        if alternate_dns and (not name or not name.isprintable() or len(name) + 18 != len(data)):
+            service, name, rare = "udp", "", False
+    elif not tcp and sport == 53 and len(data) >= 12 and data[2] & 128:
+        service = "dns-response"
     elif tcp and len(data) >= 5 and data[0] in (20, 21, 22, 23) and data[1] == 3:
         service = "tls"
         profile = ja3_profile(data) or "TLS-record-" + data[:3].hex()

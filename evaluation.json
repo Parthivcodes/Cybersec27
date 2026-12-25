@@ -116,7 +116,7 @@
     "Bot": 889
   },
   "friday_only_accuracy": 0.9978025308782299,
-  "generation": "470bcf55101e4e3c95280b54220be177",
+  "generation": "a8051e6944094b0cbc15abe49da15634",
   "monday": {
     "rows": 518676,
     "friday_only": 860,
@@ -177,5 +177,1589 @@
       "DoS Hulk",
       "DoS slowloris"
     ]
+  },
+  "training_days": "CIC-IDS2017 and February 15, 16, 21 and March 2, 2018",
+  "extended_features": [
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Max",
+    "Bwd Packet Length Max",
+    "Flow IAT Mean",
+    "packets_per_second",
+    "bytes_per_second",
+    "forward_mean",
+    "backward_mean",
+    "forward_share",
+    "sent_share",
+    "Flow IAT Std",
+    "Flow IAT Max",
+    "Flow IAT Min",
+    "Fwd IAT Mean",
+    "Bwd IAT Mean",
+    "Fwd Pkt Len Min",
+    "Bwd Pkt Len Min",
+    "SYN Flag Cnt",
+    "RST Flag Cnt",
+    "ACK Flag Cnt",
+    "PSH Flag Cnt",
+    "Init Fwd Win Byts",
+    "Init Bwd Win Byts",
+    "Fwd Header Len",
+    "Bwd Header Len"
+  ],
+  "extended_counts": {
+    "BENIGN": 405000,
+    "DoS": 101249,
+    "DDoS": 51334,
+    "Bot": 26300,
+    "PortScan": 4498
+  },
+  "comparison": {
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX": {
+      "baseline": {
+        "attack_recall": 0.998718347056082,
+        "scored": 44920,
+        "excluded": 0,
+        "accuracy": 0.9980186999109528,
+        "classes": {
+          "BENIGN": {
+            "support": 19172,
+            "missed": 56,
+            "false_positives": 33,
+            "precision": 0.998276672411092,
+            "recall": 0.9970790736490716,
+            "f1": 0.9976775136348216
+          },
+          "Bot": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 32,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DDoS": {
+            "support": 25748,
+            "missed": 33,
+            "false_positives": 1,
+            "precision": 0.9999611137035309,
+            "recall": 0.998718347056082,
+            "f1": 0.9993393440074615
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 17,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "PortScan": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 6,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 19116
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 32
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 17
+          },
+          {
+            "actual": "DDoS",
+            "predicted": "DDoS",
+            "rows": 25715
+          },
+          {
+            "actual": "DDoS",
+            "predicted": "BENIGN",
+            "rows": 33
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "PortScan",
+            "rows": 6
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 1
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 19116,
+            "Bot": 32,
+            "DDoS": 1,
+            "DoS": 17,
+            "PortScan": 6
+          },
+          "DDoS": {
+            "BENIGN": 33,
+            "Bot": 0,
+            "DDoS": 25715,
+            "DoS": 0,
+            "PortScan": 0
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": 0.9987571850240795,
+        "scored": 44920,
+        "excluded": 0,
+        "accuracy": 0.9988423864648264,
+        "classes": {
+          "BENIGN": {
+            "support": 19172,
+            "missed": 20,
+            "false_positives": 32,
+            "precision": 0.9983319432860718,
+            "recall": 0.9989568120175255,
+            "f1": 0.9986442799040567
+          },
+          "Bot": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 14,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DDoS": {
+            "support": 25748,
+            "missed": 32,
+            "false_positives": 0,
+            "precision": 1.0,
+            "recall": 0.9987571850240795,
+            "f1": 0.9993782061246697
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 6,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 19152
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 14
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 6
+          },
+          {
+            "actual": "DDoS",
+            "predicted": "DDoS",
+            "rows": 25716
+          },
+          {
+            "actual": "DDoS",
+            "predicted": "BENIGN",
+            "rows": 32
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 19152,
+            "Bot": 14,
+            "DDoS": 0,
+            "DoS": 6
+          },
+          "DDoS": {
+            "BENIGN": 32,
+            "Bot": 0,
+            "DDoS": 25716,
+            "DoS": 0
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    },
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX": {
+      "baseline": {
+        "attack_recall": 0.9998789272958412,
+        "scored": 58076,
+        "excluded": 0,
+        "accuracy": 0.9976754597424065,
+        "classes": {
+          "BENIGN": {
+            "support": 25038,
+            "missed": 130,
+            "false_positives": 4,
+            "precision": 0.9998394348105331,
+            "recall": 0.9948078920041536,
+            "f1": 0.9973173173173173
+          },
+          "Bot": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 114,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DDoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 3,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 12,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "PortScan": {
+            "support": 33038,
+            "missed": 5,
+            "false_positives": 2,
+            "precision": 0.9999394581504465,
+            "recall": 0.9998486591198015,
+            "f1": 0.9998940565737896
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 24908
+          },
+          {
+            "actual": "PortScan",
+            "predicted": "BENIGN",
+            "rows": 4
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 114
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 11
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "PortScan",
+            "rows": 2
+          },
+          {
+            "actual": "PortScan",
+            "predicted": "PortScan",
+            "rows": 33033
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 3
+          },
+          {
+            "actual": "PortScan",
+            "predicted": "DoS",
+            "rows": 1
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 24908,
+            "Bot": 114,
+            "DDoS": 3,
+            "DoS": 11,
+            "PortScan": 2
+          },
+          "PortScan": {
+            "BENIGN": 4,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 1,
+            "PortScan": 33033
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": 0.9998486591198015,
+        "scored": 58076,
+        "excluded": 0,
+        "accuracy": 0.9983642124113231,
+        "classes": {
+          "BENIGN": {
+            "support": 25038,
+            "missed": 83,
+            "false_positives": 5,
+            "precision": 0.9997996794871795,
+            "recall": 0.9966850387411135,
+            "f1": 0.9982399295971839
+          },
+          "Bot": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 55,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 35,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "PortScan": {
+            "support": 33038,
+            "missed": 12,
+            "false_positives": 0,
+            "precision": 1.0,
+            "recall": 0.9996367818875235,
+            "f1": 0.9998183579559216
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 24955
+          },
+          {
+            "actual": "PortScan",
+            "predicted": "BENIGN",
+            "rows": 5
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 55
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 28
+          },
+          {
+            "actual": "PortScan",
+            "predicted": "PortScan",
+            "rows": 33026
+          },
+          {
+            "actual": "PortScan",
+            "predicted": "DoS",
+            "rows": 7
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 24955,
+            "Bot": 55,
+            "DoS": 28,
+            "PortScan": 0
+          },
+          "PortScan": {
+            "BENIGN": 5,
+            "Bot": 0,
+            "DoS": 7,
+            "PortScan": 33026
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    },
+    "Friday-WorkingHours-Morning.pcap_ISCX": {
+      "baseline": {
+        "attack_recall": 0.6048192771084338,
+        "scored": 37222,
+        "excluded": 0,
+        "accuracy": 0.9948148944172801,
+        "classes": {
+          "BENIGN": {
+            "support": 36807,
+            "missed": 29,
+            "false_positives": 164,
+            "precision": 0.9955606085214661,
+            "recall": 0.9992121063928057,
+            "f1": 0.9973830153629202
+          },
+          "Bot": {
+            "support": 415,
+            "missed": 164,
+            "false_positives": 0,
+            "precision": 1.0,
+            "recall": 0.6048192771084338,
+            "f1": 0.7537537537537538
+          },
+          "DDoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 5,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 22,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "PortScan": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 2,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 36778
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 22
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "PortScan",
+            "rows": 2
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 5
+          },
+          {
+            "actual": "Bot",
+            "predicted": "BENIGN",
+            "rows": 164
+          },
+          {
+            "actual": "Bot",
+            "predicted": "Bot",
+            "rows": 251
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 36778,
+            "Bot": 0,
+            "DDoS": 5,
+            "DoS": 22,
+            "PortScan": 2
+          },
+          "Bot": {
+            "BENIGN": 164,
+            "Bot": 251,
+            "DDoS": 0,
+            "DoS": 0,
+            "PortScan": 0
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": 0.8168674698795181,
+        "scored": 37222,
+        "excluded": 0,
+        "accuracy": 0.9971790876363441,
+        "classes": {
+          "BENIGN": {
+            "support": 36807,
+            "missed": 29,
+            "false_positives": 76,
+            "precision": 0.99793780865035,
+            "recall": 0.9992121063928057,
+            "f1": 0.9985745509835598
+          },
+          "Bot": {
+            "support": 415,
+            "missed": 76,
+            "false_positives": 3,
+            "precision": 0.9912280701754386,
+            "recall": 0.8168674698795181,
+            "f1": 0.8956406869220608
+          },
+          "DDoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 2,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 24,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 36778
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 24
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 3
+          },
+          {
+            "actual": "Bot",
+            "predicted": "BENIGN",
+            "rows": 76
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 2
+          },
+          {
+            "actual": "Bot",
+            "predicted": "Bot",
+            "rows": 339
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 36778,
+            "Bot": 3,
+            "DDoS": 2,
+            "DoS": 24
+          },
+          "Bot": {
+            "BENIGN": 76,
+            "Bot": 339,
+            "DDoS": 0,
+            "DoS": 0
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    },
+    "Wednesday2017": {
+      "baseline": {
+        "attack_recall": 0.8900732378597751,
+        "scored": 127800,
+        "excluded": 1,
+        "accuracy": 0.9622300469483568,
+        "classes": {
+          "BENIGN": {
+            "support": 84926,
+            "missed": 91,
+            "false_positives": 4713,
+            "precision": 0.9473690087997498,
+            "recall": 0.998928478911052,
+            "f1": 0.9724658115249264
+          },
+          "Bot": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 9,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DDoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 17,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 42874,
+            "missed": 4736,
+            "false_positives": 56,
+            "precision": 0.9985338011205949,
+            "recall": 0.8895367821990017,
+            "f1": 0.9408891301129916
+          },
+          "PortScan": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 32,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 84835
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 56
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 15
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 9
+          },
+          {
+            "actual": "DoS",
+            "predicted": "BENIGN",
+            "rows": 4713
+          },
+          {
+            "actual": "DoS",
+            "predicted": "DoS",
+            "rows": 38138
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "PortScan",
+            "rows": 11
+          },
+          {
+            "actual": "DoS",
+            "predicted": "DDoS",
+            "rows": 2
+          },
+          {
+            "actual": "DoS",
+            "predicted": "PortScan",
+            "rows": 21
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 84835,
+            "Bot": 9,
+            "DDoS": 15,
+            "DoS": 56,
+            "PortScan": 11
+          },
+          "DoS GoldenEye": {
+            "BENIGN": 1103,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 954,
+            "PortScan": 0
+          },
+          "DoS Hulk": {
+            "BENIGN": 2815,
+            "Bot": 0,
+            "DDoS": 2,
+            "DoS": 35715,
+            "PortScan": 21
+          },
+          "DoS Slowhttptest": {
+            "BENIGN": 791,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 341,
+            "PortScan": 0
+          },
+          "DoS slowloris": {
+            "BENIGN": 4,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 1128,
+            "PortScan": 0
+          },
+          "Heartbleed": {
+            "BENIGN": 1,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 0,
+            "PortScan": 0
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": 0.9970844801044922,
+        "scored": 127800,
+        "excluded": 1,
+        "accuracy": 0.9985054773082942,
+        "classes": {
+          "BENIGN": {
+            "support": 84926,
+            "missed": 61,
+            "false_positives": 125,
+            "precision": 0.9985292387339687,
+            "recall": 0.9992817276216942,
+            "f1": 0.9989053414628405
+          },
+          "Bot": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 11,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DDoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 1,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 42874,
+            "missed": 130,
+            "false_positives": 49,
+            "precision": 0.9988549529128595,
+            "recall": 0.9969678593086719,
+            "f1": 0.9979105139668717
+          },
+          "PortScan": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 5,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 84865
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 49
+          },
+          {
+            "actual": "DoS",
+            "predicted": "BENIGN",
+            "rows": 125
+          },
+          {
+            "actual": "DoS",
+            "predicted": "DoS",
+            "rows": 42744
+          },
+          {
+            "actual": "DoS",
+            "predicted": "PortScan",
+            "rows": 5
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 1
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 11
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 84865,
+            "Bot": 11,
+            "DDoS": 1,
+            "DoS": 49,
+            "PortScan": 0
+          },
+          "DoS GoldenEye": {
+            "BENIGN": 2,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 2055,
+            "PortScan": 0
+          },
+          "DoS Hulk": {
+            "BENIGN": 118,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 38430,
+            "PortScan": 5
+          },
+          "DoS Slowhttptest": {
+            "BENIGN": 3,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 1129,
+            "PortScan": 0
+          },
+          "DoS slowloris": {
+            "BENIGN": 2,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 1130,
+            "PortScan": 0
+          },
+          "Heartbleed": {
+            "BENIGN": 1,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 0,
+            "PortScan": 0
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    },
+    "Monday2017": {
+      "baseline": {
+        "attack_recall": null,
+        "scored": 100008,
+        "excluded": 0,
+        "accuracy": 0.9973502119830413,
+        "classes": {
+          "BENIGN": {
+            "support": 100008,
+            "missed": 265,
+            "false_positives": 0,
+            "precision": 1.0,
+            "recall": 0.9973502119830413,
+            "f1": 0.9986733483186567
+          },
+          "DDoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 15,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 245,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "PortScan": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 5,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 99743
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 245
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 15
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "PortScan",
+            "rows": 5
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 99743,
+            "DDoS": 15,
+            "DoS": 245,
+            "PortScan": 5
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": null,
+        "scored": 100008,
+        "excluded": 0,
+        "accuracy": 0.9993400527957763,
+        "classes": {
+          "BENIGN": {
+            "support": 100008,
+            "missed": 66,
+            "false_positives": 0,
+            "precision": 1.0,
+            "recall": 0.9993400527957763,
+            "f1": 0.9996699174793698
+          },
+          "Bot": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 28,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 38,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 99942
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 38
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 28
+          }
+        ],
+        "families": {
+          "BENIGN": {
+            "BENIGN": 99942,
+            "Bot": 28,
+            "DoS": 38
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    },
+    "Friday2018": {
+      "baseline": {
+        "attack_recall": 0.02512703556995959,
+        "scored": 189483,
+        "excluded": 0,
+        "accuracy": 0.4856161238739095,
+        "classes": {
+          "BENIGN": {
+            "support": 89511,
+            "missed": 7,
+            "false_positives": 97460,
+            "precision": 0.4787231766543292,
+            "recall": 0.9999217973209996,
+            "f1": 0.6474654127859661
+          },
+          "DoS": {
+            "support": 99972,
+            "missed": 97460,
+            "false_positives": 7,
+            "precision": 0.9972211194918619,
+            "recall": 0.02512703556995959,
+            "f1": 0.04901893824823643
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 89504
+          },
+          {
+            "actual": "DoS",
+            "predicted": "BENIGN",
+            "rows": 97460
+          },
+          {
+            "actual": "DoS",
+            "predicted": "DoS",
+            "rows": 2512
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 7
+          }
+        ],
+        "families": {
+          "Benign": {
+            "BENIGN": 89504,
+            "DoS": 7
+          },
+          "DoS attacks-Hulk": {
+            "BENIGN": 89999,
+            "DoS": 2512
+          },
+          "DoS attacks-SlowHTTPTest": {
+            "BENIGN": 7461,
+            "DoS": 0
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": 1.0,
+        "scored": 189483,
+        "excluded": 0,
+        "accuracy": 0.999973612408501,
+        "classes": {
+          "BENIGN": {
+            "support": 89511,
+            "missed": 5,
+            "false_positives": 0,
+            "precision": 1.0,
+            "recall": 0.9999441409435712,
+            "f1": 0.9999720696917053
+          },
+          "DoS": {
+            "support": 99972,
+            "missed": 0,
+            "false_positives": 5,
+            "precision": 0.9999499884973544,
+            "recall": 1.0,
+            "f1": 0.9999749936233739
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 89506
+          },
+          {
+            "actual": "DoS",
+            "predicted": "DoS",
+            "rows": 99972
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 5
+          }
+        ],
+        "families": {
+          "Benign": {
+            "BENIGN": 89506,
+            "DoS": 5
+          },
+          "DoS attacks-Hulk": {
+            "BENIGN": 0,
+            "DoS": 92511
+          },
+          "DoS attacks-SlowHTTPTest": {
+            "BENIGN": 0,
+            "DoS": 7461
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    },
+    "Thursday2018": {
+      "baseline": {
+        "attack_recall": 0.19216809933142312,
+        "scored": 210973,
+        "excluded": 0,
+        "accuracy": 0.9557052324231062,
+        "classes": {
+          "BENIGN": {
+            "support": 200503,
+            "missed": 887,
+            "false_positives": 8458,
+            "precision": 0.9593510001249556,
+            "recall": 0.9955761260430018,
+            "f1": 0.9771279342694278
+          },
+          "DoS": {
+            "support": 10470,
+            "missed": 8458,
+            "false_positives": 881,
+            "precision": 0.6954718285516764,
+            "recall": 0.19216809933142312,
+            "f1": 0.30112998578163586
+          },
+          "PortScan": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 6,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 199616
+          },
+          {
+            "actual": "DoS",
+            "predicted": "BENIGN",
+            "rows": 8458
+          },
+          {
+            "actual": "DoS",
+            "predicted": "DoS",
+            "rows": 2012
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 881
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "PortScan",
+            "rows": 6
+          }
+        ],
+        "families": {
+          "Benign": {
+            "BENIGN": 199616,
+            "DoS": 881,
+            "PortScan": 6
+          },
+          "DoS attacks-GoldenEye": {
+            "BENIGN": 8434,
+            "DoS": 8,
+            "PortScan": 0
+          },
+          "DoS attacks-Slowloris": {
+            "BENIGN": 24,
+            "DoS": 2004,
+            "PortScan": 0
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": 0.9996179560649475,
+        "scored": 210973,
+        "excluded": 0,
+        "accuracy": 0.9945206258620771,
+        "classes": {
+          "BENIGN": {
+            "support": 200503,
+            "missed": 1152,
+            "false_positives": 4,
+            "precision": 0.9999799352913145,
+            "recall": 0.9942544500581039,
+            "f1": 0.9971089736856584
+          },
+          "Bot": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 372,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DDoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 12,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 10470,
+            "missed": 4,
+            "false_positives": 768,
+            "precision": 0.9316361046822147,
+            "recall": 0.9996179560649475,
+            "f1": 0.9644305197198673
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 199351
+          },
+          {
+            "actual": "DoS",
+            "predicted": "DoS",
+            "rows": 10466
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 768
+          },
+          {
+            "actual": "DoS",
+            "predicted": "BENIGN",
+            "rows": 4
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 372
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 12
+          }
+        ],
+        "families": {
+          "Benign": {
+            "BENIGN": 199351,
+            "Bot": 372,
+            "DDoS": 12,
+            "DoS": 768
+          },
+          "DoS attacks-GoldenEye": {
+            "BENIGN": 0,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 8442
+          },
+          "DoS attacks-Slowloris": {
+            "BENIGN": 4,
+            "Bot": 0,
+            "DDoS": 0,
+            "DoS": 2024
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    },
+    "Wednesday2018": {
+      "baseline": {
+        "attack_recall": 0.03168104533778485,
+        "scored": 211332,
+        "excluded": 0,
+        "accuracy": 0.3423665133533966,
+        "classes": {
+          "BENIGN": {
+            "support": 72353,
+            "missed": 0,
+            "false_positives": 134576,
+            "precision": 0.349651329683128,
+            "recall": 1.0,
+            "f1": 0.518135791064229
+          },
+          "DDoS": {
+            "support": 138979,
+            "missed": 138979,
+            "false_positives": 0,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 4403,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 72353
+          },
+          {
+            "actual": "DDoS",
+            "predicted": "BENIGN",
+            "rows": 134576
+          },
+          {
+            "actual": "DDoS",
+            "predicted": "DoS",
+            "rows": 4403
+          }
+        ],
+        "families": {
+          "Benign": {
+            "BENIGN": 72353,
+            "DoS": 0
+          },
+          "DDOS attack-HOIC": {
+            "BENIGN": 134180,
+            "DoS": 4403
+          },
+          "DDOS attack-LOIC-UDP": {
+            "BENIGN": 396,
+            "DoS": 0
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": 0.9994747407881767,
+        "scored": 211332,
+        "excluded": 0,
+        "accuracy": 0.9996545719531353,
+        "classes": {
+          "BENIGN": {
+            "support": 72353,
+            "missed": 0,
+            "false_positives": 73,
+            "precision": 0.9989920746693176,
+            "recall": 1.0,
+            "f1": 0.9994957832282306
+          },
+          "DDoS": {
+            "support": 138979,
+            "missed": 73,
+            "false_positives": 0,
+            "precision": 1.0,
+            "recall": 0.9994747407881767,
+            "f1": 0.999737301401659
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 72353
+          },
+          {
+            "actual": "DDoS",
+            "predicted": "DDoS",
+            "rows": 138906
+          },
+          {
+            "actual": "DDoS",
+            "predicted": "BENIGN",
+            "rows": 73
+          }
+        ],
+        "families": {
+          "Benign": {
+            "BENIGN": 72353,
+            "DDoS": 0
+          },
+          "DDOS attack-HOIC": {
+            "BENIGN": 73,
+            "DDoS": 138510
+          },
+          "DDOS attack-LOIC-UDP": {
+            "BENIGN": 0,
+            "DDoS": 396
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    },
+    "March2018": {
+      "baseline": {
+        "attack_recall": 0.0003752857289072362,
+        "scored": 211618,
+        "excluded": 0,
+        "accuracy": 0.7204254836545095,
+        "classes": {
+          "BENIGN": {
+            "support": 152996,
+            "missed": 541,
+            "false_positives": 58600,
+            "precision": 0.7223472554547393,
+            "recall": 0.9964639598420874,
+            "f1": 0.8375474864785428
+          },
+          "Bot": {
+            "support": 58622,
+            "missed": 58622,
+            "false_positives": 0,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 561,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "PortScan": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 2,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 152455
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 539
+          },
+          {
+            "actual": "Bot",
+            "predicted": "BENIGN",
+            "rows": 58600
+          },
+          {
+            "actual": "Bot",
+            "predicted": "DoS",
+            "rows": 22
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "PortScan",
+            "rows": 2
+          }
+        ],
+        "families": {
+          "Benign": {
+            "BENIGN": 152455,
+            "DoS": 539,
+            "PortScan": 2
+          },
+          "Bot": {
+            "BENIGN": 58600,
+            "DoS": 22,
+            "PortScan": 0
+          }
+        }
+      },
+      "candidate": {
+        "attack_recall": 0.9974582921087646,
+        "scored": 211618,
+        "excluded": 0,
+        "accuracy": 0.9967252313130263,
+        "classes": {
+          "BENIGN": {
+            "support": 152996,
+            "missed": 544,
+            "false_positives": 149,
+            "precision": 0.999023597486255,
+            "recall": 0.9964443514863134,
+            "f1": 0.9977323075815535
+          },
+          "Bot": {
+            "support": 58622,
+            "missed": 149,
+            "false_positives": 58,
+            "precision": 0.9990090721156311,
+            "recall": 0.9974582921087646,
+            "f1": 0.9982330798186986
+          },
+          "DDoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 4,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          },
+          "DoS": {
+            "support": 0,
+            "missed": 0,
+            "false_positives": 482,
+            "precision": 0.0,
+            "recall": null,
+            "f1": 0.0
+          }
+        },
+        "confusion": [
+          {
+            "actual": "BENIGN",
+            "predicted": "BENIGN",
+            "rows": 152452
+          },
+          {
+            "actual": "Bot",
+            "predicted": "Bot",
+            "rows": 58473
+          },
+          {
+            "actual": "Bot",
+            "predicted": "BENIGN",
+            "rows": 149
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DoS",
+            "rows": 482
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "Bot",
+            "rows": 58
+          },
+          {
+            "actual": "BENIGN",
+            "predicted": "DDoS",
+            "rows": 4
+          }
+        ],
+        "families": {
+          "Benign": {
+            "BENIGN": 152452,
+            "Bot": 58,
+            "DDoS": 4,
+            "DoS": 482
+          },
+          "Bot": {
+            "BENIGN": 149,
+            "Bot": 58473,
+            "DDoS": 0,
+            "DoS": 0
+          }
+        }
+      },
+      "excluded_training_overlap": 0
+    }
   }
 }

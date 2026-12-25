@@ -49,7 +49,9 @@ export function results(output, d) {
       fmt(d.train) +
       " training flows  /  " +
       fmt(d.test) +
-      " Friday test flows. Training includes Friday and Wednesday. Friday has four represented labels. Macro scores exclude absent classes.",
+      " Friday 2017 test flows. Macro scores exclude absent classes. " +
+      (d.comparison ? "These gauges cover the standard 8-field model. See extended results below." :
+        "Training includes Friday and Wednesday 2017."),
   );
   const pair = build(output, "div", "comparison");
   const matrix = build(pair, "section", "report-panel");
@@ -97,6 +99,30 @@ export function results(output, d) {
     "scope",
     (d.novelty ? "Isolation Forest and nearest-neighbor checks flagged " : "Isolation Forest flagged ") + pct(d.anomaly_rate) + " of held-out benign flows as outliers.",
   );
+  if (d.comparison) {
+    const section = build(output, "section", "report-panel");
+    build(section, "h3", "", "Extended classifier · 29 features");
+    build(section, "p", "scope", "2018 rows show standard → extended recall. 2017 rows show extended recall only because the standard model may have seen them. Training includes CIC-IDS2017 and CSE-CIC-IDS2018. Matching extended training profiles excluded. Grouped checks share a capture with training.");
+    if (d.training_days) build(section, "p", "scope", "Training captures · " + d.training_days);
+    for (const [name, check] of Object.entries(d.comparison)) {
+      const [date, scope] = name.replace(".pcap_ISCX", "").replace("Friday-WorkingHours-", "Friday 2017 · ").split("_");
+      build(section, "h4", "", date.replace(/(20\d\d)/, " $1") +
+        (scope === "external" ? " · separate capture" : " · grouped holdout"));
+      const { baseline, candidate } = check;
+      build(section, "p", "scope", fmt(candidate.scored) + " scored · " +
+        fmt(check.excluded_training_overlap) + " overlapping rows excluded · " +
+        fmt(candidate.excluded) + " unsupported labels");
+      build(section, "p", "scope", "Extended accuracy " + (100 * candidate.accuracy).toFixed(4) + "%");
+      for (const [label, row] of Object.entries(candidate.classes)) {
+        if (!row.support) continue;
+        const before = baseline.classes[label].recall;
+        const comparison = date.includes("2018") ? pct(before) + " → " : "";
+        strip(section, label + " recall", comparison + pct(row.recall), row.recall, colors[1]);
+        build(section, "p", "scope", fmt(row.missed) + " of " + fmt(row.support) +
+          " misclassified · Precision " + (row.precision == null ? "—" : pct(row.precision)));
+      }
+    }
+  }
   if (d.monday) {
     const m = d.monday;
     build(classes, "h3", "", "Monday · benign traffic check");
@@ -118,12 +144,12 @@ export function results(output, d) {
   }
   const bench = build(output, "section", "report-panel benchmark");
   const intro = build(bench, "div", "");
-  build(intro, "small", "", "04 / Recorded 24 Dec 2026");
-  build(intro, "h3", "", "69,541 simulated flows/s");
-  build(intro, "p", "", "167,382 flows across 25 combined and 25 normal runs on Windows 11, Python 3.12.10. Includes generation, detection and alert serialization. Excludes file inference, transport and rendering.");
+  build(intro, "small", "", "04 / Recorded 25 Dec 2026");
+  build(intro, "h3", "", "118,769 simulated flows/s");
+  build(intro, "p", "", "1,607,416 flows across 25 combined and 25 normal runs on Windows 11, Python 3.12.6. Includes generation, detection and alert serialization. Excludes file inference, transport and rendering.");
   const chart = build(bench, "div", "runs");
-  [0.54, 1.25, 1.86].forEach((v, i) =>
-    strip(chart, ["p50", "p95", "p99"][i] + " detection + JSON", v + " ms", v / 2, colors[i]),
+  [1.81, 3.98, 4.55].forEach((v, i) =>
+    strip(chart, ["p50", "p95", "p99"][i] + " detection + JSON", v + " ms", v / 5, colors[i]),
   );
 }
 export function archive(output, runs) {

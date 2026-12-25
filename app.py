@@ -3,7 +3,6 @@ import csv
 import gzip
 from functools import lru_cache
 from metadata import inspect_metadata, sample
-import io
 import secrets
 from history_store import analytics, history
 import webbrowser
@@ -32,6 +31,7 @@ STATIC = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
 WEB = Path(__file__).with_name("web")
+PROGRESS = {}
 UPLOAD_SLOTS = BoundedSemaphore(2)
 STREAM_SLOTS = BoundedSemaphore(8)
 DEMO_SEED = 404
@@ -77,13 +77,41 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": "Analysis busy. Retry shortly."}, 503)
         try:
             self.connection.settimeout(30)
-            return self.analyze_upload()
+            token = self.headers.get("X-Progress", "")
+            try:
+                return self.analyze_upload(token)
+            finally:
+                PROGRESS.pop(token, None)
         finally:
             UPLOAD_SLOTS.release()
 
-    def analyze_upload(self):
+    def analyze_upload(self, token):
         try:
             size = int(self.headers.get("Content-Length", "0"))
+            if self.headers.get_content_type() == "text/csv" and 0 < size <= 5_000_000_000:
+                from tempfile import TemporaryFile
+                from flow_analysis.csv_analysis import inspect_csv
+
+                def progress(stage, done):
+                    if token:
+                        PROGRESS[token] = dict(stage=stage, fraction=done / size)
+
+                filename = unquote(self.headers.get("X-File-Name", "Uploaded flows"))
+                filename = "".join(c for c in filename if c.isprintable())[:120]
+                with TemporaryFile() as source:
+                    while source.tell() < size:
+                        block = self.rfile.read(min(1024 * 1024, size - source.tell()))
+                        if not block:
+                            raise ValueError("Incomplete request")
+                        source.write(block)
+                        progress("Uploading", source.tell())
+                    source.seek(0)
+                    result, replay_data = inspect_csv(source, filename, getattr(self.server, "models", None), progress)
+                result["upload"] = filename
+                result["run_id"] = history({"kind": "Dataset", **result}, snapshot=replay_data)
+                return self.send_json(result)
+            if size > 5_000_000_000:
+                return self.send_json({"error": "CSV limit is 5 GB"}, 413)
             if not 0 < size <= 32_000_000:
                 return self.send_json({"error": "File limit is 32 MB"}, 413)
             body = self.rfile.read(size)
@@ -92,21 +120,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             snapshot = Snapshot()
             filename = unquote(self.headers.get("X-File-Name", "Uploaded flows"))
             filename = "".join(c for c in filename if c.isprintable())[:120]
-            is_csv = self.headers.get_content_type() == "text/csv"
             is_pcap = self.headers.get_content_type() == "application/vnd.tcpdump.pcap"
             if is_pcap:
                 from capture import capture_rows
                 rows, skipped = capture_rows(body)
                 fields = rows[0]
-            elif is_csv:
-                reader = csv.DictReader(io.TextIOWrapper(io.BytesIO(body), encoding="utf-8-sig", newline=""))
-                fields = [key.strip() for key in reader.fieldnames or []]
-                if len(set(fields)) != len(fields):
-                    raise ValueError("Duplicate CSV fields")
-                reader.fieldnames = fields
-                if "second" in fields:
-                    from itertools import islice
-                    rows = list(islice(reader, 50001))
             else:
                 rows = json.loads(body)
                 if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
@@ -123,14 +141,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return self.send_json(result)
             import pandas as pd
             from analysis_engine import FEATURES, analyze
-            if is_csv:
-                frame = pd.read_csv(io.BytesIO(body), nrows=50001, usecols=lambda k: k.strip() in (*FEATURES, *ENDPOINTS, "Timestamp", "Flow ID"))
-            else:
-                frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in (*FEATURES, *ENDPOINTS, "Timestamp", "Flow ID")}
+            frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in (*FEATURES, *ENDPOINTS, "Timestamp", "Flow ID")}
                                       for row in rows])
             result = analyze(frame, snapshot=snapshot)
         except (ImportError, FileNotFoundError):
             return self.send_json({"error": "Run the dataset setup in README.md first."}, 503)
+        except OSError as error:
+            return self.send_json({"error": str(error)[:200]}, 500)
         except (csv.Error, ValueError, TypeError, OverflowError, RecursionError) as error:
             return self.send_json({"error": str(error)[:300]}, 400)
         result["upload"] = filename
@@ -139,6 +156,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         request = urlsplit(self.path)
+        if request.path == "/api/progress":
+            return self.send_json(PROGRESS.get(request.query, {}))
         if request.path == "/api/uploads":
             return self.send_json(history(replay=True))
         if request.path == "/api/metadata-sample":
@@ -167,7 +186,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if request.path == "/api/history":
             return self.send_json(history())
         if request.path == "/api/performance":
-            return self.send_json(json.loads((WEB.parent / "evaluation.json").read_text()))
+            try:
+                from analysis_engine import active_model
+                report = active_model()[3]
+            except (ImportError, FileNotFoundError):
+                report = json.loads((WEB.parent / "evaluation.json").read_text())
+            return self.send_json(report)
         if request.path in STATIC:
             name, content_type = STATIC[request.path]
             compressed = "gzip" in [v.strip() for v in self.headers.get("Accept-Encoding", "").split(",")]

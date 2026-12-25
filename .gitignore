@@ -6,3 +6,14 @@ data/
 *.sqlite*
 *.joblib
 node_modules/
+
+# Local workspace notes, captures and environment files
+/AGENTS.md
+/PROJECT_CONTEXT.md
+.env.*
+*.pcap
+*.pcapng
+*.csv
+*.log
+*.zip
+*.dat

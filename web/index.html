@@ -10,6 +10,9 @@
     <script>
       document.documentElement.className =
         location.pathname === "/lab" || location.hash === "#console" ? "lab" : "home";
+      if (document.documentElement.className === "home" && !location.hash &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        document.documentElement.classList.add("arriving");
     </script>
     <script defer src="/tools.js"></script>
     <script defer src="/app.js"></script>
@@ -21,6 +24,12 @@
         <div class="world"></div>
         <canvas id="sky"></canvas>
       </div>
+      <div id="arrival" aria-hidden="true"></div>
+      <button id="arrival-sound" type="button" class="icon" aria-label="Replay opening with sound" title="Replay opening with sound">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/>
+        </svg>
+      </button>
       <aside class="rail" aria-label="Chapter navigation">
         <a href="#start" aria-label="Introduction"></a><a href="#sensor" aria-label="Sensor"></a
         ><a href="#coverage" aria-label="Threats"></a><a href="#pipeline" aria-label="Pipeline"></a
@@ -246,8 +255,7 @@
         </section>
       </div>
       <p class="note">
-        Simulated traffic · Scores reflect fitted replay models. File analysis uses separate models trained on
-        CIC-IDS2017.
+        Simulated traffic · Scores reflect fitted replay models. See Model results for the file classifier’s training and validation data.
       </p>
     </main>
   </body>

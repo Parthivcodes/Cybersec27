@@ -8,7 +8,7 @@ await build({
   supported: { "template-literal": false },
   legalComments: "inline",
   target: "es2020",
-  loader: { ".jpg": "dataurl" },
+  loader: { ".jpg": "dataurl", ".wav": "dataurl" },
 });
 const notices = await Promise.all(
   ["three", "motion", "framer-motion", "motion-dom", "motion-utils"].map(async (pkg) => {
@@ -19,7 +19,7 @@ const notices = await Promise.all(
     return pkg + "\n" + license;
   }),
 );
-await writeFile("THIRD_PARTY.txt", notices.join("\n\n"));
+await writeFile("THIRD_PARTY.txt", notices.join("\n\n") + "\n\nMoon texture: Solar System Scope, https://www.solarsystemscope.com/textures/ (CC BY 4.0 https://creativecommons.org/licenses/by/4.0/). Recolored and lit in the globe shader.\n");
 await writeFile(
   "styles.css",
   (

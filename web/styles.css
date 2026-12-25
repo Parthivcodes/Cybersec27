@@ -2082,6 +2082,123 @@ html:not(.home) body.ops {
   }
 }
 
+/* The mark and rolling type share a single set of letterforms. */
+.wordmark, .wordmark > span, .wordmark > span > span {
+  display: inline-block;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.wordmark { line-height: 1.18; }
+.wordmark > span { overflow: hidden; }
+.wordmark > span > span { position: relative; }
+.wordmark > span > span::after {
+  content: attr(data-letter);
+  position: absolute;
+  inset: 100% 0 auto;
+  color: #afe5ff;
+}
+@keyframes roll-letter {
+  0%, 9% { transform: translateY(0); }
+  62%, 100% { transform: translateY(-100%); }
+}
+@keyframes orbit-mark {
+  40% { transform: rotate(110deg) scale(.8); filter: drop-shadow(0 0 7px #58caff); }
+  100% { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.paused) .brand:is(:hover,:focus-visible) .wordmark > span > span {
+    animation: roll-letter .65s cubic-bezier(.22,.7,.24,1) calc(var(--i) * 32ms) both;
+  }
+  body:not(.paused) .brand:is(:hover,:focus-visible) svg {
+    animation: orbit-mark .85s cubic-bezier(.32,0,.14,1) both;
+  }
+}
+.brand:hover svg { transform: none; }
+#arrival { display: none; }
+.arriving #arrival {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #010308;
+  z-index: 1000;
+  pointer-events: none;
+  animation: uncover .62s 1.08s ease both, failsafe .01s 6s forwards;
+}
+.arrival-mark {
+  display: flex;
+  align-items: center;
+  gap: .58em;
+  font-size: clamp(19px,3vw,46px);
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #edf7ff;
+  letter-spacing: .035em;
+  animation: depart .56s .99s ease-in both;
+}
+.arrival-mark svg {
+  width: 1.76em;
+  height: 1.76em;
+  filter: drop-shadow(0 0 14px #58baff80);
+  animation: assemble .85s cubic-bezier(.17,.86,.2,1) both;
+}
+.arrival-mark .wordmark > span > span,
+.arriving .brand:not(:hover) .wordmark > span > span {
+  animation: type-rise .52s cubic-bezier(.2,.78,.15,1) calc(.16s + var(--i) * 36ms) both;
+}
+.arriving .brand:not(:hover) .wordmark > span > span {
+  animation-delay: calc(1.38s + var(--i) * 40ms);
+}
+.arriving .brand .wordmark > span > span::after,
+.arrival-mark .wordmark > span > span::after { content: none; }
+.arriving .brand:hover .wordmark > span > span::after { content: attr(data-letter); }
+#arrival::after {
+  content: "";
+  position: absolute;
+  bottom: 9vh;
+  height: 1px;
+  width: min(190px,40vw);
+  background: linear-gradient(90deg,#406798,#d9f7ff);
+  transform-origin: left;
+  animation: trace 1.1s ease both;
+}
+#arrival-sound {
+  position: fixed;
+  right: 6.5%;
+  bottom: 80px;
+  z-index: 4;
+  background: #040a18bb;
+}
+#arrival-sound.sounding { color: #99e7ff; box-shadow: 0 0 18px #65caff44; }
+.moon-fallback { display: none; }
+.arriving .orbit-fallback .moon-fallback {
+  display: block;
+  position: absolute;
+  width: max(165vw,145vh);
+  aspect-ratio: 1;
+  top: 26%;
+  left: 75%;
+  background-size: cover;
+  border-radius: 50%;
+  box-shadow: inset 0 0 5px #fff,inset 0 0 50px #507de5,0 0 40px #487cf9;
+  background-color: #345181;
+  background-blend-mode: multiply;
+  animation: moonrise 4.2s 1s both;
+}
+@keyframes trace { from { transform: scaleX(0); } }
+@keyframes type-rise { from { transform: translateY(105%); } }
+@keyframes assemble { from { opacity: 0; transform: rotate(-120deg) scale(.35); } }
+@keyframes depart { to { transform: scale(1.1); opacity: 0; filter: blur(6px); } }
+@keyframes uncover { to { opacity: 0; visibility: hidden; } }
+@keyframes failsafe { to { visibility: hidden; } }
+@keyframes moonrise {
+  from { transform: translate(-50%,85vh); }
+  60% { transform: translate(-50%,0); opacity: 1; }
+  to { transform: translate(-50%,0); opacity: 0; }
+}
+@keyframes reveal-earth { from { opacity: 0; } to { opacity: 1; } }
+.arriving .orbit-fallback .space .world { animation: reveal-earth 1.55s 3.65s both; }
+
 /* The orbital opening is shared. Only the two illustrated instruments change here. */
 .home .preview,
 .home .slide {

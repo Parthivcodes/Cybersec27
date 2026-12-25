@@ -37,7 +37,8 @@ const nav = home
 document.querySelector("header").innerHTML = `
 <div class="wrap nav">
 <a href="/" class="brand" aria-label="SentinelFlow home">
-<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" stroke="none" d="M20 1 38 11 30 15.5 20 10 3 19V10ZM3 23 19 14.5 27 19 11 27.5ZM37 21V30L20 39 3 30 11 25.5 20 30.5Z" fill-rule="nonzero"/></svg>SentinelFlow</a>
+<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" stroke="none" d="M20 1 38 11 30 15.5 20 10 3 19V10ZM3 23 19 14.5 27 19 11 27.5ZM37 21V30L20 39 3 30 11 25.5 20 30.5Z" fill-rule="nonzero"/></svg><span class="wordmark" aria-hidden="true">${[..."SentinelFlow"].map((letter, index) =>
+  `<span style="--i:${index}"><span data-letter="${letter}">${letter}</span></span>`).join("")}</span></a>
 <nav id="navigation">${nav.map(([url, name]) => '<a href="' + url + '" ' + (url === location.pathname ? 'aria-current="page"' : "") + ">" + name + "</a>").join("")}</nav>
 ${home ? '<a class="pill" href="/lab">Launch console ' + icon("arrow") + "</a>" : '<small class="local"><i class="signal"></i> Local</small>'}
 <button class="icon menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu">${icon("menu")}</button>
@@ -138,6 +139,43 @@ if (document.querySelector("#report")) {
     add(parent, "h3", data.flagged + " flagged / " + data.rows + " valid flows");
     add(parent, "p", data.skipped + " skipped · " + data.anomalies + " baseline outliers");
     fileStats(parent, data);
+    if (data.classifier) add(parent, "p", data.classifier);
+    const repeated = data.repetition;
+    if (repeated?.groups) {
+      details(parent, "Review · " + repeated.groups + " repeated TCP patterns", [
+        "At least 120 flows in one minute with matching port, packet counts and byte totals. Scheduled traffic can repeat too.",
+        ...repeated.examples.map(r => r.minute + " · port " + r.port + " · " + r.count +
+          " flows · " + r.packets.join("/") + " packets · " + r.byte_totals.join("/") + " bytes"),
+        repeated.pruned ? "Counts are lower bounds because low-frequency patterns were discarded." : "Top patterns shown.",
+      ]);
+    }
+    const score = data.evaluation;
+    if (score) {
+      if (data.training_scope) add(parent, "p", data.training_scope);
+      const metric = value => value == null ? "—" : percent(value);
+      add(parent, "h3", "Classifier accuracy · " + (score.accuracy == null ? "—" : (score.accuracy * 100).toFixed(4) + "%"));
+      if (score.attack_recall != null) add(parent, "p", "Attack recall across classes · " + metric(score.attack_recall));
+      add(parent, "p", score.scored.toLocaleString() + " scored · " + score.excluded.toLocaleString() +
+        " missing or unsupported labels excluded. Outliers use the underlying classifier prediction.");
+      for (const [name, row] of Object.entries(score.classes)) {
+        details(parent, name + " · " + row.support.toLocaleString() + " actual · Recall " + metric(row.recall), [
+          "Precision " + metric(row.precision) + " · F1 " + metric(row.f1),
+          row.missed.toLocaleString() + " missed · " + row.false_positives.toLocaleString() + " false positives",
+        ]);
+      }
+    }
+    if (page === "analyze") {
+      const download = add(parent, "button", "Download JSON report");
+      download.type = "button";
+      download.className = "pill";
+      download.onclick = () => {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}));
+        link.download = "SentinelFlow-report.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      };
+    }
     add(
       parent,
       "p",
@@ -171,12 +209,28 @@ if (document.querySelector("#report")) {
     input.disabled = true;
     upload.classList.add("busy");
     statusLine.textContent = "Analyzing flows…";
+    const token = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    let stage, started;
+    const timer = setInterval(async () => {
+      try {
+        const progress = await request("/api/progress?" + token);
+        if (!progress.stage || !input.disabled) return;
+        if (stage !== progress.stage) {
+          stage = progress.stage;
+          started = performance.now();
+        }
+        const fraction = progress.fraction;
+        const eta = (performance.now() - started) / 1000 * (1 - fraction) / fraction;
+        statusLine.textContent = stage + " · " + Math.min(99, Math.floor(fraction * 100)) + "%" +
+          (eta > 1 && Number.isFinite(eta) ? " · about " + Math.ceil(eta) + "s left" : "");
+      } catch { /* The upload response reports failures. */ }
+    }, 800);
     try {
       const type = /[.](pcap|cap)$/i.test(file.name) ? "application/vnd.tcpdump.pcap" :
         file.name.toLowerCase().endsWith(".json") ? "application/json" : "text/csv";
       const data = await request("/api/analyze", {
         method: "POST",
-        headers: { "Content-Type": type, "X-File-Name": encodeURIComponent(file.name) },
+        headers: { "X-Progress": token, "Content-Type": type, "X-File-Name": encodeURIComponent(file.name) },
         body: file,
       });
       if (data.upload) replayLink(output, data.run_id, data.upload);
@@ -186,6 +240,7 @@ if (document.querySelector("#report")) {
     } catch (error) {
       statusLine.textContent = error.message;
     } finally {
+      clearInterval(timer);
       button.disabled = false;
       input.disabled = false;
       upload.classList.remove("busy");
@@ -243,7 +298,7 @@ if (document.querySelector("#report")) {
         upload.hidden = false;
         data.features.forEach((name) => add(document.querySelector("#fields"), "span", name));
       } else {
-        document.querySelector("#category").textContent = "CIC-IDS2017 / Validation";
+        document.querySelector("#category").textContent = "CIC / Validation";
         results(output, data);
         printButton.hidden = false;
       }
@@ -257,11 +312,15 @@ if (document.querySelector("#report")) {
     input = drop.querySelector("input");
   input.onchange = () => {
     const f = input.files[0];
+    const csv = f && /\.csv$/i.test(f.name);
+    const problem = f && !f.size ? "File is empty" :
+      f && f.size > (csv ? 5000000000 : 32000000) ? (csv ? "CSV exceeds 5 GB" : "File exceeds 32 MB") : "";
+    upload.querySelector("button").disabled = !!problem;
     drop.classList.toggle("chosen", !!f);
     drop.querySelector("strong").textContent = f?.name || "Drop your flow file here";
     drop.querySelector("span").textContent = f
-      ? (f.size / 1000000).toFixed(2) + " MB · Ready to analyze"
-      : "CSV, JSON or PCAP · 50,000 flows · 32 MB maximum";
+      ? (f.size / 1000000).toFixed(2) + " MB · " + (problem || "Ready to analyze")
+      : "CIC CSV up to 5 GB · Other formats 32 MB / 50,000 rows";
     drop.querySelector("em").textContent = f ? "Replace file" : "Browse files";
     output.replaceChildren();
     statusLine.textContent = "";

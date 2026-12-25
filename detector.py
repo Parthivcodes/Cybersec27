@@ -21,6 +21,7 @@ class Evidence:
     value: float
     facts: tuple[str, ...]
     review: str = ''
+    scoring_model: str = ''
 
 
 def entropy(items):
@@ -54,8 +55,12 @@ def extract_features(current, history):
         # A busy destination returning substantial responses to a small client
         # pool is weak flood evidence. Keep SYN pressure as a separate signal.
         responded = sum(f.requests for f in flows if f.bytes_in >= f.bytes_out and f.bytes_in > 0)
-        if requests and responded / requests >= .7:
-            rate *= min(1, sources / 32)
+        if requests and responded / requests >= .7 and not amplification:
+            # Sublinear weight for completed exchanges from a small client pool.
+            rate = min(rate, requests ** .5 * min(1, sources / 32))
+        # Do not infer a volumetric flood from a handful of short records.
+        if requests < 100 and not amplification:
+            rate = min(4, rate)
         if syn >= 100 and syn >= requests * .85:
             rate = max(rate, syn)
         yield Evidence("flood", destination, flows[-1].id, rate,
@@ -66,8 +71,15 @@ def extract_features(current, history):
                            f"{udp_bytes} incoming bytes versus {reverse} observed reverse bytes",) if amplification else ()),
                         *(("High source churn; source authenticity unverified",) if diversity >= 4 and sources >= .8 * requests else ())))
 
+    dns_window = defaultdict(list)
+    for _, batch in history:
+        for flow in batch:
+            if (flow.endpoint == "dns" and flow.dns_length >= 36
+                    and flow.dns_bigrams >= 24 and flow.dns_entropy >= 3.5):
+                dns_window[flow.source].append(flow)
+
     for source, flows in by_source.items():
-        endpoints = len({(flow.destination, flow.destination_port or flow.endpoint) for flow in flows})
+        endpoints = len({(flow.destination, flow.destination_port or flow.endpoint) for flow in flows if flow.endpoint != "dns-response"})
         yield Evidence("recon", source, flows[-1].id, endpoints,
                        (f"{endpoints} distinct destination and service pairs in 1 second",
                         f"{len({f.destination for f in flows})} hosts and {len({f.destination_port for f in flows if f.destination_port})} explicit ports",))
@@ -101,6 +113,16 @@ def extract_features(current, history):
                             f"Peak query entropy: {peak_entropy:.1f}", f"Uncommon record types: {rare_types}",
                             pattern, f"Peak distinct name bigrams: {bigrams}"))
 
+        # Aggregate only high-information names, retaining no DNS text.
+        if dns:
+            candidates = dns_window[source]
+            if len(candidates) >= 6 and sum(f.rare_dns_type for f in candidates) >= 2:
+                characters = sum(f.dns_length for f in candidates)
+                yield Evidence("exfil", source, candidates[-1].id, value,
+                               (f"{len(candidates)} high-entropy DNS queries in up to 7 seconds",
+                                f"{characters} query-name characters and multiple uncommon record types"),
+                               "Possible DNS transfer. Query patterns alone cannot confirm data loss.", "dns")
+
         tls = [flow for flow in flows if flow.endpoint in ("tls", "quic")]
         if tls:
             unusual = [flow for flow in tls if flow.rare_tls_fingerprint and flow.repeated_tls_sizes]
@@ -132,10 +154,10 @@ class Patterns:
         pairs = {}
         for f in flows:
             by_source[f.source].append(f)
-            if f.endpoint != "dns":
+            if f.endpoint not in ("dns", "dns-response") and f.destination_port not in (53, 5353, 5355):
                 pairs[f.source, f.destination, f.destination_port, f.endpoint] = f
         for key, f in pairs.items():
-            window = self.connections.setdefault(key, deque(maxlen=8))
+            window = self.connections.setdefault(key, deque(maxlen=16))
             self.connections.move_to_end(key)
             if window and window[-1][0] == second:
                 window.pop()
@@ -144,7 +166,19 @@ class Patterns:
             window.append((second, f.bytes_out))
             if len(window) < 4:
                 continue
-            times, sizes = zip(*window)
+            # Separate periodic retry cycles with interleaved packet sizes.
+            if len(window) >= 6 and f.destination_port and 0 < f.bytes_out <= 512:
+                matching = [t for t, size in window if size == f.bytes_out]
+                if 3 <= len(matching) < len(window):
+                    intervals = [b-a for a,b in zip(matching, matching[1:])]
+                    period = median(intervals)
+                    variation = pstdev(intervals) / period
+                    if period >= 3 and variation <= .15:
+                        yield Evidence("beacon", f.source, f.id, len(matching)/(1 + variation),
+                                       (f"{len(matching)} recurring {f.bytes_out}-byte observations",
+                                        f"Median period {period:g}s to {f.destination}, jitter {variation:.2f}"),
+                                       "Interleaved retry cycle. Verify scheduled clients and failed connections.")
+            times, sizes = zip(*list(window)[-8:])
             gaps = [b-a for a, b in zip(times, times[1:])]
             cadence = median(gaps)
             if cadence < 2 or min(gaps) < .5 * cadence:
@@ -167,7 +201,7 @@ class Patterns:
                 history.pop()
             while history and second - history[0][0] >= 60:
                 history.popleft()
-            endpoints = {(f.destination, f.destination_port or f.endpoint) for f in group}
+            endpoints = {(f.destination, f.destination_port or f.endpoint) for f in group if f.endpoint != "dns-response"}
             outbound = sum(f.bytes_out for f in group)
             inbound = sum(f.bytes_in for f in group)
             history.append((second, endpoints, outbound, inbound))
@@ -216,6 +250,8 @@ def fit_models():
             for second, flows in replay(scenario, seed):
                 history.append((second, flows))
                 for evidence in chain(extract_features(flows, history), patterns.observe(second, flows)):
+                    if evidence.scoring_model:
+                        continue
                     if evidence.category == scenario and evidence.entity == FOCUS[scenario]:
                         peak = max(peak, evidence.value)
                     elif scenario == "normal":
@@ -253,7 +289,7 @@ class Detector:
         alerts = []
         for evidence in chain(extract_features(flows, self.history), self.patterns.observe(second, flows)):
             category, entity = evidence.category, evidence.entity
-            confidence = self.models[category].confidence(evidence.value)
+            confidence = self.models[evidence.scoring_model or category].confidence(evidence.value)
             if confidence < ALERT_THRESHOLD or (category, entity) in self.seen:
                 continue
             self.seen[category, entity] = second

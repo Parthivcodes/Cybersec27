@@ -20,6 +20,8 @@ def main():
     times = []
     missed = Counter()
     unexpected = Counter()
+    delays = {name: [] for name in LABELS}
+    normal_alerts = Counter()
     start = perf_counter()
     for seed in range(500, 550):
         scenario = "mixed" if seed % 2 else "normal"
@@ -31,7 +33,17 @@ def main():
             alerts = detector.update(second, flows)
             json.dumps(alerts)
             times.append((perf_counter() - batch_start) * 1000)
-            observed.update(a["threat_class"] for a in alerts)
+            for alert in alerts:
+                name = alert["threat_class"]
+                delay = second - (8 + seed % 3)
+                if scenario == "normal":
+                    normal_alerts[name] += 1
+                elif delay < 0:
+                    unexpected[name] += 1
+                    continue
+                elif not observed[name]:
+                    delays[name].append(delay)
+                observed[name] += 1
             flows_processed += len(flows)
         missed.update(expected - observed)
         unexpected.update(observed - expected)
@@ -43,8 +55,13 @@ def main():
     print(f"25 mixed + 25 normal simulated runs, 4-8 devices, {args.background} background flows/tick")
     print(f"Average: {throughput:,.0f} flows/s including generation")
     print(f"Detection + alert JSON ms p50={q[49]:.2f} p95={q[94]:.2f} p99={q[98]:.2f} max={max(times):.2f}")
+    for name, samples in delays.items():
+        maximum = max(samples, default=None)
+        print(f"{name}: {len(samples)}/25 mixed runs, {normal_alerts[name]} normal alerts, "
+              f"max first detection delay {maximum} simulated seconds")
     print("Missed", dict(missed), "Unexpected", dict(unexpected))
-    print(f"Target: {args.target:,} flows/s | {'PASS' if throughput >= args.target else 'FAIL'}")
+    print(f"Throughput target: {args.target:,} flows/s | {'PASS' if throughput >= args.target else 'FAIL'}")
+    print("Detection check:", "FAIL" if missed or unexpected else "PASS")
     return int(throughput < args.target or bool(missed or unexpected))
 
 

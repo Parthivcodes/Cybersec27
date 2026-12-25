@@ -4,7 +4,7 @@
 
 **HACK A THRONE 2027 · P15 · AI-Based Detection of Cyber Threats in Unidirectional IP Traffic**
 
-[Start locally](#start-locally) · [Threat signatures](#threat-signatures) · [Model results](#model-results) · [Verification](#verification) · [Demo script](WALKTHROUGH.md)
+[Start locally](#start-locally) · [Threat signatures](#threat-signatures) · [Model results](#model-results) · [Verification](#verification) · [Demo script](docs/walkthrough.md)
 
 ![SentinelFlow's orbital landing page](docs/ui/home.jpg)
 
@@ -17,7 +17,7 @@ What can a security analyst learn from a one-way copy of network traffic? Sentin
 The replay uses Python 3.10+ and the included browser bundles. No dataset, npm install or cloud account is needed for the replay.
 
 ```sh
-git clone --branch integration/cic-ui https://github.com/Parthivcodes/Cybersec27.git
+git clone --branch main https://github.com/Parthivcodes/Cybersec27.git
 cd Cybersec27
 python app.py
 ```
@@ -104,7 +104,7 @@ SentinelFlow has two distinct evaluation paths.
 | Streaming replay | Six simulated threat classes and a normal baseline | Held-out fixture tests check timing, device and evidence. |
 | Offline analysis | CIC-IDS2017 Friday captures | The classifier achieved **99.70% accuracy** over 13,197 test rows from the same captures as training. Related sessions may cross the split. |
 
-The Friday evaluation has four represented classes. The fifth training label, DoS, has no Friday ground truth. Isolation Forest also flags unusual rows, including some benign ones. See the [evaluation data](evaluation.json) and [audit limitations](PROJECT_CONTEXT.md) before interpreting results on other networks.
+The Friday evaluation has four represented classes. The fifth training label, DoS, has no Friday ground truth. Isolation Forest also flags unusual rows, including some benign ones. See the [evaluation data](evaluation.json) and [audit limitations](docs/p15-validation.md) before interpreting results on other networks.
 
 [![Model results with accuracy, macro metrics, confusion matrix and benchmark](docs/ui/model.jpg)](evaluation.json)
 
@@ -123,7 +123,7 @@ Run from the project directory with Python 3.12. Keep the generated data directo
 
 The downloader retrieves three Friday CSVs plus Monday and Wednesday CSVs (about 615 MB total, Python 3.12 recommended, SHA-256 checked) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
 
-Choose Analyze file. Supply a CSV or JSON array of objects with the eight numeric CICFlowMeter fields shown on screen. Keep original units including microseconds for duration and inter-arrival time. The limit is 32 MB and 50,000 records. Labels are ignored at inference. Invalid numeric rows are skipped. Only load locally trained model files.
+Choose Analyze file. Supply a CSV or JSON array of objects with the eight numeric CICFlowMeter fields shown on screen. Keep original units including microseconds for duration and inter-arrival time. CIC CSV uploads support up to 5 GB with temporary disk space for the upload. Multi-batch replay summarizes predictions without endpoint geometry. Metadata CSV, JSON and PCAP retain the 32 MB and 50,000 record limits. CIC-IDS2018 abbreviations are accepted. CSV Label values are used after inference for classifier metrics on supported classes only. Invalid numeric rows are skipped. Only load locally trained model files.
 
 The offline analyzer uses a 64-tree Random Forest with depth capped at 18 and at least two records per leaf for BENIGN, Bot, DDoS, DoS and PortScan. Baseline review combines an Isolation Forest (0.5% contamination) with a distance check against benign training records. The latter standardizes log-transformed features and compares the third neighbor distance with the 99.5th percentile on a separate eighth of those benign records. Either check can trigger review. Outliers can be benign. The six live scenario detectors use the separate streaming models described above.
 
@@ -152,7 +152,8 @@ On 24 December 2026, Windows 11 with Python 3.12.10 on Intel64 Family 6 Model 18
 | Detection | [Replay fixtures](fixtures.py) · [Scoring](detector.py) · [Offline models](analysis_engine.py) |
 | Visualization | [Orbital scene](web/src/orbit.js) · [Signature illustrations](web/src/scenes.js) · [Topology](web/src/network.js) |
 | Analyst tools | [Console](web/src/console.js) · [Telemetry](web/src/telemetry.js) · [Reports](web/src/reports.js) |
-| Validation | [Tests](tests/test_sentinelflow.py) · [Benchmark](benchmark.py) · [Project context](PROJECT_CONTEXT.md) |
+| Flow analysis | [CSV processing](flow_analysis/) · [Model training](training/) · [Capture and streaming checks](validation/) |
+| Validation | [Tests](tests/test_sentinelflow.py) · [Benchmark](benchmark.py) · [P15 validation](docs/p15-validation.md) |
 
 <details>
 <summary><b>Frontend build, rendering fallbacks and credits</b></summary>
@@ -237,3 +238,22 @@ Analyze a CSV or JSON file, then use its Replay link. The lab selects the latest
 - Metadata replay groups ordered observed seconds into up to 32 frames. The six detectors process the original records before grouping. Filtering selects evidence and preserves surrounding traffic. Inspecting an alert opens its frame. Empty time gaps are compressed.
 - The diagram uses up to 12 layout slots, grouping lower-priority endpoints when needed. Every frame counts all alerts and displays up to three examples per class. Filenames, endpoint identifiers, aggregated connections and sample evidence are stored locally with each of the last 100 investigations. Raw files are not stored. A replay uses the predictions saved at upload, so retrain and upload again to compare models.
 - GET /api/uploads lists sources. GET /api/replay?scenario=upload&run=1&activity=all&speed=2 streams a saved investigation by ID. Replay does not insert a duplicate investigation.
+
+## Extended classifier and P15 validation plan
+
+1. Freeze a locally trained 2017 baseline. Reproduce it with the standard setup above. Keep a copy in data/baseline.joblib before fitting a candidate.
+2. Add passive timing, size, TCP flag, header and window measurements plus packet/byte rates, directional means and shares. Full CIC CSV exports with all 15 optional columns select the 29-feature forest automatically. Eight-field CSVs, JSON, novelty checks and the Friday 2017 demonstration use the original models. An outlier remains a review signal.
+3. Train on the 2017 Friday, Wednesday and Monday files plus 15, 16 and 21 February and 2 March 2018. Hold out one in five hashed eight-field profiles together, remove overlap with training before scoring and reserve the original Friday test profiles. Cap repeated profile/family combinations at 20 and sample up to 45,000 benign and 25,000 rows per attack family per file. Sampling uses seed 27. Names, labels, timestamps, addresses and ports are excluded from the predictors.
+4. Compare grouped results after removing training overlap. March 2 is now a grouped Bot and benign check. The 2017 baseline may have seen some 2017 grouped rows. Full training-file uploads include seen examples. Use the grouped checks for development and retain new captures for independent tests.
+5. Validate the six metadata detectors with the benchmark. See [P15 evidence and video guide](docs/p15-validation.md) for capture checks, measured delays and limitations.
+
+Use the processed CICFlowMeter CSVs from [CSE-CIC-IDS2018](https://www.unb.ca/cic/datasets/ids-2018.html). Cite Sharafaldin, Lashkari and Ghorbani (2018), Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, and the [AWS dataset](https://registry.opendata.aws/cse-cic-ids2018/). Run from the project root with a trusted local baseline and the original 2017 CSVs in data. Adjust file paths as needed.
+
+~~~powershell
+Copy-Item data/model.joblib data/baseline.joblib
+.\.venv\Scripts\python.exe -m training.train_combined "$env:USERPROFILE\Downloads\IDS2018-Friday-full.csv" data/ids18-thursday.csv data/ids18-wednesday.csv data/ids18-bot.csv
+Get-Content data/candidate.json
+.\.venv\Scripts\python.exe -m training.install_model candidate
+~~~
+
+Restore the original model with python -m training.install_model baseline. Restart the server after code changes. The performance endpoint reads the installed model report, with evaluation.json as the offline fallback. Training and inference run locally. The simulated stream benchmark measures detector updates plus alert serialization, excluding browser rendering, network transport and ingestion queues.

@@ -25,6 +25,25 @@ const canvas = byId("topology");
 const alertList = byId("alerts");
 
 let stream = null;
+let playbackTimer;
+let pendingFrames = [];
+let completePlayback;
+let lastFrameAt;
+
+function schedulePlayback() {
+  clearTimeout(playbackTimer);
+  if (!stream) return;
+  if (!pendingFrames.length) {
+    completePlayback?.();
+    return;
+  }
+  const delay = lastFrameAt === undefined ? 0 : lastFrameAt + 1000 / Number(speed.value) - performance.now();
+  playbackTimer = setTimeout(() => {
+    lastFrameAt = performance.now();
+    renderTick(pendingFrames.shift());
+    schedulePlayback();
+  }, Math.max(0, delay));
+}
 let config;
 let records = 0;
 let alerts = 0;
@@ -59,16 +78,18 @@ function setRunning(running) {
   glyph.innerHTML = icon(running ? "stop" : "play");
   play.append(glyph, running ? " Stop replay" : " Start replay");
   document.body.classList.toggle("running", running);
-  document.querySelectorAll(".speeds button").forEach((b) => (b.disabled = running));
   source.disabled = running;
   scenario.disabled = running;
   devices.disabled = running || !!upload || scenario.value === "cic2017";
-  speed.disabled = running;
 }
 
 function finish(message, state) {
   stream?.close();
   stream = null;
+  clearTimeout(playbackTimer);
+  pendingFrames = [];
+  completePlayback = undefined;
+  lastFrameAt = undefined;
   setRunning(false);
   setStatus(message, state);
   byId("empty").querySelector("h3").textContent = "No alerts in this run";
@@ -259,7 +280,7 @@ form.addEventListener("submit", (event) => {
   renderTick({ second: -1, flows: 0, alerts: [], links: [] });
   setRunning(true);
   setStatus("Connecting to replay");
-  const params = new URLSearchParams({ scenario: scenario.value, speed: speed.value, devices: devices.value });
+  const params = new URLSearchParams({ scenario: scenario.value, speed: "4", devices: devices.value });
   if (upload) {
     params.set("scenario", "upload");
     params.set("run", upload.id);
@@ -273,10 +294,17 @@ form.addEventListener("submit", (event) => {
       ? "Friday holdout · simulated clock · no device IDs" : "Replay streaming");
   });
   replayStream.addEventListener("tick", (message) => {
-    if (stream === replayStream) renderTick(JSON.parse(message.data));
+    if (stream !== replayStream) return;
+    pendingFrames.push(JSON.parse(message.data));
+    if (pendingFrames.length === 1) schedulePlayback();
   });
   replayStream.addEventListener("complete", (event) => {
     if (stream !== replayStream) return;
+    replayStream.close();
+    completePlayback = () => reportCompletion(event);
+    schedulePlayback();
+  });
+  function reportCompletion(event) {
     if (upload) {
       const { rows, alert_count, shown } = JSON.parse(event.data);
       finish(rows.toLocaleString() + " flows · " + alert_count + (alert_count === 1 ? " alert" : " alerts") +
@@ -293,7 +321,7 @@ form.addEventListener("submit", (event) => {
           ? "Revealed · " + JSON.parse(event.data).scenario + " · " + alerts + (alerts === 1 ? " alert" : " alerts")
           : "Replay complete",
       );
-  });
+  }
   replayStream.addEventListener("error", () => {
     if (stream === replayStream) finish("Replay connection failed. Try starting again.", "error");
   });
@@ -750,6 +778,9 @@ fetch("/api/scenarios")
     };
     const tabs = document.createElement("div");
     tabs.className = "speeds";
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", "Replay speed");
+    speed.style.display = "none";
     speed.after(tabs);
     for (const option of speed.options) {
       const btn = document.createElement("button");
@@ -762,6 +793,7 @@ fetch("/api/scenarios")
       tabs.append(btn);
     }
     speed.onchange = () => {
+      schedulePlayback();
       tabs.style.setProperty("--selected", speed.selectedIndex);
       Array.from(tabs.children).forEach((b, i) => b.setAttribute("aria-pressed", i === speed.selectedIndex));
     };
