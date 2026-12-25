@@ -31,7 +31,7 @@ export function strip(parent, label, value, ratio, color) {
 export function results(output, d) {
   const top = build(output, "section", "overview");
   const dial = build(top, "div", "gauges");
-  gauge(dial, "Accuracy", pct(d.metrics.accuracy), d.metrics.accuracy);
+  gauge(dial, "2017 accuracy", pct(d.metrics.accuracy), d.metrics.accuracy);
   ["precision", "recall", "f1-score"].forEach((key, i) =>
     gauge(
       dial,
@@ -45,11 +45,11 @@ export function results(output, d) {
     top,
     "p",
     "scope",
-    "Random Forest · " +
+    "8-feature Random Forest · " +
       fmt(d.train) +
       " training flows  /  " +
       fmt(d.test) +
-      " Friday test flows. Training includes Friday and Wednesday. Friday has four represented labels. Macro scores exclude absent classes.",
+      " Friday test flows from the same captures. No DoS examples in this test. These scores apply only to the 8-feature model. Macro scores exclude absent classes.",
   );
   const pair = build(output, "div", "comparison");
   const matrix = build(pair, "section", "report-panel");
@@ -70,7 +70,7 @@ export function results(output, d) {
       btn.style.background =
         "rgba(" + color + "," + (n ? 0.13 + 0.52 * Math.pow(n / sum, 0.32) : 0.025) + ")";
       const msg =
-        d.labels[i] + " → " + d.labels[j] + " · " + fmt(n) + " of " + fmt(sum) + " (" + pct(n / sum) + ")";
+        d.labels[i] + " → " + d.labels[j] + " · " + (sum ? fmt(n) + " of " + fmt(sum) + " (" + pct(n / sum) + ")" : "No test samples");
       btn.setAttribute("aria-label", msg);
       btn.onfocus = btn.onmouseenter = btn.onclick = () => (hint.textContent = msg);
     });

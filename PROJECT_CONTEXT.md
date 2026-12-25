@@ -1,5 +1,7 @@
 # SentinelFlow | HACK A THRONE 2027
 
+The [upload reliability report](RELIABILITY.md) covers the additional 23-feature classifier. The original eight-feature model remains available. Upload reports identify which path ran. No untouched independent test data was available.
+
 **P15 — AI-Based Detection of Cyber Threats in Unidirectional IP Traffic**
 
 This records the initial audit of [Cybersec27](https://github.com/Parthivcodes/Cybersec27) on 23 December 2026 and subsequent changes. Refresh measurements and decisions as the project changes.
@@ -109,3 +111,5 @@ Upload replay, 24 December 2026. The lab defaults to the latest retained snapsho
 Address independence verified with IPv4 and IPv6 substitutions across all six generated patterns. Optional protocol, destination port, SYN count, DNS name and TLS timing metadata feed per-investigation detectors. Periodicity uses up to eight observations over 300 seconds. Device trends use up to 60 active seconds. Scores remain uncalibrated. New pattern tests passed.
 
 24 December 2026 validation. Expanded model fed57712e8674bbaa2e1c06baee60198 trains on 78,589 Friday and Wednesday examples. Friday accuracy is 99.73% and Monday classifier false positives increased to 1,538/518,676. See README and evaluation.json for reserved-family comparisons. Classic passive PCAP upload and a JSON Lines stdin adapter are supported. Six fitted detectors remain distinct from the five classifier labels. Chrome exercised PCAP, JSON, CSV, blind replay and the five-class report at desktop and mobile sizes. The isolated suite passed 24 tests. Both benchmark workloads returned 150 expected alerts with zero extras. All five notebooks executed their cells.
+
+25 December 2026 upload verification. CIC CSV accepts abbreviated IDS2018 feature headers and processes up to 400 MB and 1,250,000 rows in 25,000-row batches. Replay retains up to 32 frames across the whole upload. Saved report JSON prompts the user to select the original flow file. Chrome processed the full Friday upload of 333,723,605 bytes in 34 seconds, accepted 1,048,574 flows and skipped one repeated header. Both grouped CSVs, the 600-row Friday CSV, and the six-threat metadata JSON uploaded and replayed with matching counts. The isolated suite passed 26 tests. The active model generation is unchanged and predicted zero Bot rows in the 211,618-row March upload.

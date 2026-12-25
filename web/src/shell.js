@@ -135,6 +135,12 @@ if (document.querySelector("#report")) {
       return;
     }
     add(parent, "h3", data.flagged + " flagged / " + data.rows + " valid flows");
+    if (data.feature_count) {
+      add(parent, "p", data.feature_count === 23
+        ? "23 features · trained on CIC 2017 and 2018. Some flows from these captures were used for training."
+        : "8 features · trained on CIC 2017. This model missed most attacks in the 2018 checks.");
+      add(parent, "p", "Scores describe model votes. Verify findings against the input source and units.");
+    }
     add(parent, "p", data.skipped + " skipped · " + data.anomalies + " baseline outliers");
     fileStats(parent, data);
     add(
@@ -162,16 +168,30 @@ if (document.querySelector("#report")) {
     if (!response.ok) throw Error(data.error);
     return data;
   }
+  function uploadProblem(file) {
+    if (!file?.size) return "Choose a nonempty flow file.";
+    if (!/[.](csv|json|pcap|cap)$/i.test(file.name)) return "Choose a CSV, JSON or PCAP file.";
+    const max = /[.]csv$/i.test(file.name) ? upload.dataset.csvMb : upload.dataset.otherMb;
+    if (file.size > Number(max) * 1_000_000) return "File limit is " + max + " MB for this format.";
+    return "";
+  }
   upload.onsubmit = async (event) => {
     event.preventDefault();
     const file = upload.querySelector("input").files[0];
     const button = upload.querySelector("button");
+    const problem = uploadProblem(file);
+    if (problem) {
+      statusLine.textContent = problem;
+      return;
+    }
     output.replaceChildren();
     printButton.hidden = true;
     button.disabled = true;
     input.disabled = true;
     upload.classList.add("busy");
-    statusLine.textContent = "Analyzing flows…";
+    statusLine.textContent = file.size > Number(upload.dataset.otherMb) * 1_000_000
+      ? "Analyzing flows… Large CSV files can take several minutes. Keep this tab open."
+      : "Analyzing flows…";
     try {
       const type = /[.](pcap|cap)$/i.test(file.name) ? "application/vnd.tcpdump.pcap" :
         file.name.toLowerCase().endsWith(".json") ? "application/json" : "text/csv";
@@ -185,7 +205,9 @@ if (document.querySelector("#report")) {
       printButton.hidden = false;
       statusLine.textContent = "Analysis saved to investigation history.";
     } catch (error) {
-      statusLine.textContent = error.message;
+      statusLine.textContent = error instanceof TypeError
+        ? "Connection lost during analysis. Check the local server and Investigations before retrying."
+        : error.message;
     } finally {
       button.disabled = false;
       input.disabled = false;
@@ -255,17 +277,18 @@ if (document.querySelector("#report")) {
   });
 
   const drop = document.querySelector("#drop"),
-    input = drop.querySelector("input");
+    input = drop.querySelector("input"),
+    fileHint = drop.querySelector("span"),
+    defaultFileHint = fileHint.textContent;
   input.onchange = () => {
     const f = input.files[0];
     drop.classList.toggle("chosen", !!f);
     drop.querySelector("strong").textContent = f?.name || "Drop your flow file here";
-    drop.querySelector("span").textContent = f
-      ? (f.size / 1000000).toFixed(2) + " MB · Ready to analyze"
-      : "CSV, JSON or PCAP · 50,000 flows · 32 MB maximum";
+    const problem = f ? uploadProblem(f) : "";
+    fileHint.textContent = f ? (f.size / 1000000).toFixed(2) + " MB" : defaultFileHint;
     drop.querySelector("em").textContent = f ? "Replace file" : "Browse files";
     output.replaceChildren();
-    statusLine.textContent = "";
+    statusLine.textContent = problem;
     printButton.hidden = true;
   };
   drop.ondragover = (e) => {

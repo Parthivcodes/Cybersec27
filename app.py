@@ -12,7 +12,9 @@ from urllib.request import urlopen
 import json
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import islice
 from pathlib import Path
+from tempfile import SpooledTemporaryFile
 from threading import BoundedSemaphore
 from time import sleep
 from urllib.parse import parse_qs, urlsplit, unquote
@@ -36,6 +38,8 @@ UPLOAD_SLOTS = BoundedSemaphore(2)
 STREAM_SLOTS = BoundedSemaphore(8)
 DEMO_SEED = 404
 DEMO_SECONDS = 32
+CSV_BYTES = 400_000_000
+OTHER_UPLOAD_BYTES = 32_000_000
 EXAMPLE = {"normal": "Normal activity", **LABELS}
 
 
@@ -77,65 +81,101 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": "Analysis busy. Retry shortly."}, 503)
         try:
             self.connection.settimeout(30)
-            return self.analyze_upload()
+            try:
+                return self.analyze_upload()
+            except TimeoutError:
+                return self.send_json({"error": "The upload timed out. Select the file and try again."}, 408)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
         finally:
             UPLOAD_SLOTS.release()
+
+    def analyze_csv_upload(self, size, snapshot):
+        with SpooledTemporaryFile(max_size=4_000_000) as source:
+            if size > 4_000_000:
+                source.rollover()
+            remaining = size
+            while remaining:
+                block = self.rfile.read(min(1024 * 1024, remaining))
+                if not block:
+                    raise ValueError("The file upload was incomplete.")
+                source.write(block)
+                remaining -= len(block)
+            source.seek(0)
+            reader_text = io.TextIOWrapper(source, encoding="utf-8-sig", newline="")
+            try:
+                reader = csv.DictReader(reader_text)
+                fields = [key.strip() for key in reader.fieldnames or []]
+                if not fields:
+                    raise ValueError("The CSV is empty. Supply a header and flow rows.")
+                if len(set(fields)) != len(fields):
+                    raise ValueError("Duplicate CSV fields")
+                if "second" in fields:
+                    if size > OTHER_UPLOAD_BYTES:
+                        raise ValueError("Passive metadata CSV limit is 32 MB.")
+                    reader.fieldnames = fields
+                    return inspect_metadata(list(islice(reader, 50001)), self.server.models, snapshot)
+            finally:
+                reader_text.detach()
+            from analysis_engine import analyze_csv
+            return analyze_csv(source, fields, snapshot)
 
     def analyze_upload(self):
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 32_000_000:
-                return self.send_json({"error": "File limit is 32 MB"}, 413)
-            body = self.rfile.read(size)
-            if len(body) != size:
-                raise ValueError("Incomplete request")
+            content_type = self.headers.get_content_type()
+            is_csv = content_type == "text/csv"
+            is_pcap = content_type == "application/vnd.tcpdump.pcap"
+            limit = CSV_BYTES if is_csv else OTHER_UPLOAD_BYTES
+            if size <= 0:
+                raise ValueError("Choose a nonempty flow file.")
+            if size > limit:
+                return self.send_json({"error": f"File limit is {limit // 1_000_000} MB for this format."}, 413)
             snapshot = Snapshot()
             filename = unquote(self.headers.get("X-File-Name", "Uploaded flows"))
             filename = "".join(c for c in filename if c.isprintable())[:120]
-            is_csv = self.headers.get_content_type() == "text/csv"
-            is_pcap = self.headers.get_content_type() == "application/vnd.tcpdump.pcap"
-            if is_pcap:
-                from capture import capture_rows
-                rows, skipped = capture_rows(body)
-                fields = rows[0]
-            elif is_csv:
-                reader = csv.DictReader(io.TextIOWrapper(io.BytesIO(body), encoding="utf-8-sig", newline=""))
-                fields = [key.strip() for key in reader.fieldnames or []]
-                if len(set(fields)) != len(fields):
-                    raise ValueError("Duplicate CSV fields")
-                reader.fieldnames = fields
-                if "second" in fields:
-                    from itertools import islice
-                    rows = list(islice(reader, 50001))
-            else:
-                rows = json.loads(body)
-                if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
-                    raise ValueError("Expected an array of flow objects")
-                if len(rows) > 50000:
-                    raise ValueError("Maximum 50,000 rows")
-                fields = rows[0] if rows else {}
-            if "second" in fields:
-                result = inspect_metadata(rows, self.server.models, snapshot)
-                if is_pcap:
-                    result.update(scenario="Passive PCAP", skipped=skipped)
-                result["upload"] = filename
-                result["run_id"] = history(result, snapshot=snapshot.build(filename))
-                return self.send_json(result)
-            import pandas as pd
-            from analysis_engine import FEATURES, analyze
             if is_csv:
-                frame = pd.read_csv(io.BytesIO(body), nrows=50001, usecols=lambda k: k.strip() in (*FEATURES, *ENDPOINTS))
+                result = self.analyze_csv_upload(size, snapshot)
             else:
-                frame = pd.DataFrame([{k.strip(): v for k, v in row.items() if k.strip() in (*FEATURES, *ENDPOINTS)}
-                                      for row in rows])
-            result = analyze(frame, snapshot=snapshot)
+                body = self.rfile.read(size)
+                if len(body) != size:
+                    raise ValueError("The file upload was incomplete.")
+                if is_pcap:
+                    from capture import capture_rows
+                    rows, skipped = capture_rows(body)
+                    result = inspect_metadata(rows, self.server.models, snapshot)
+                    result.update(scenario="Passive PCAP", skipped=skipped)
+                else:
+                    result = self.analyze_json_upload(body, snapshot)
         except (ImportError, FileNotFoundError):
             return self.send_json({"error": "Run the dataset setup in README.md first."}, 503)
         except (csv.Error, ValueError, TypeError, OverflowError, RecursionError) as error:
             return self.send_json({"error": str(error)[:300]}, 400)
         result["upload"] = filename
-        result["run_id"] = history(dict(kind="Dataset", **result), snapshot=snapshot.build(filename))
+        result["run_id"] = history({"kind": "Dataset", **result}, snapshot=snapshot.build(filename))
         self.send_json(result)
+
+    def analyze_json_upload(self, body, snapshot):
+        rows = json.loads(body)
+        if isinstance(rows, dict) and "rows" in rows and ({"counts", "alerts"} & rows.keys()):
+            raise ValueError("This JSON is a saved investigation report. Open Investigations to view local reports, "
+                             "or select the original CSV, JSON flow array, or PCAP to analyze it.")
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError("Expected an array of flow objects")
+        if len(rows) > 50000:
+            raise ValueError("JSON flow limit is 50,000 rows.")
+        if rows and "second" in rows[0]:
+            return inspect_metadata(rows, self.server.models, snapshot)
+        import pandas as pd
+        from analysis_engine import EXTENDED, analyze, input_columns, upload_model
+        if not rows:
+            raise ValueError("Supply a nonempty JSON array of flow records.")
+        columns = input_columns(rows[0])
+        selected = {k: v for k, v in columns.items() if v in (*EXTENDED, *ENDPOINTS)}
+        frame = pd.DataFrame([{v: row.get(k) for k, v in selected.items()} for row in rows])
+        if any(isinstance(value, (bool, list, dict)) for row in rows for k, value in row.items() if k in selected):
+            raise ValueError("CIC flow values must be numbers or numeric strings.")
+        return analyze(frame, bundle=upload_model(frame.columns), snapshot=snapshot)
 
     def do_GET(self):
         request = urlsplit(self.path)
@@ -145,11 +185,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.respond(json.dumps(sample()).encode(), "application/json", filename="simulated-flows.json")
         if request.path == "/api/model":
             try:
-                from analysis_engine import active_model
+                from analysis_engine import active_model, upload_model, EXTENDED
                 bundle = active_model()
+                extended = upload_model(EXTENDED)
             except (ImportError, FileNotFoundError):
                 return self.send_json(dict(ready=False))
             return self.send_json(dict(ready=True, replay=len(bundle) > 4,
+                                       extended=extended[3]["generation"] if extended is not bundle else None,
                                        generation=bundle[3]["generation"] if len(bundle)>3 else "legacy"))
         if request.path == "/api/analytics":
             return self.send_json(analytics())

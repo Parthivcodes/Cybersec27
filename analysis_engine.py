@@ -12,17 +12,43 @@ from sklearn.model_selection import train_test_split
 FEATURES = ["Flow Duration", "Total Fwd Packets", "Total Backward Packets",
             "Total Length of Fwd Packets", "Total Length of Bwd Packets",
             "Fwd Packet Length Max", "Bwd Packet Length Max", "Flow IAT Mean"]
+CSV_ALIASES = {
+    "Tot Fwd Pkts": "Total Fwd Packets",
+    "Tot Bwd Pkts": "Total Backward Packets",
+    "TotLen Fwd Pkts": "Total Length of Fwd Packets",
+    "TotLen Bwd Pkts": "Total Length of Bwd Packets",
+    "Fwd Pkt Len Max": "Fwd Packet Length Max",
+    "Bwd Pkt Len Max": "Bwd Packet Length Max",
+    "Fwd Pkt Len Min": "Fwd Packet Length Min",
+    "Bwd Pkt Len Min": "Bwd Packet Length Min",
+    "Fwd Header Len": "Fwd Header Length",
+    "Bwd Header Len": "Bwd Header Length",
+    "Init Fwd Win Byts": "Init_Win_bytes_forward",
+    "Init Bwd Win Byts": "Init_Win_bytes_backward",
+    **{f"{flag} Flag Cnt": f"{flag} Flag Count" for flag in ("SYN", "RST", "ACK", "PSH")},
+}
+EXTENDED = FEATURES + ["Flow IAT Std", "Flow IAT Max", "Flow IAT Min", "Fwd IAT Mean",
+                       "Bwd IAT Mean", "Fwd Packet Length Min", "Bwd Packet Length Min",
+                       "SYN Flag Count", "RST Flag Count", "ACK Flag Count", "PSH Flag Count",
+                       "Fwd Header Length", "Bwd Header Length", "Init_Win_bytes_forward", "Init_Win_bytes_backward"]
+CSV_ROW_LIMIT = 1_250_000
+CSV_BATCH = 25_000
 MODEL = Path(__file__).with_name("data") / "model.joblib"
+EXTENDED_MODEL = MODEL.with_name("extended.joblib")
 
 
-def clean(frame):
+def clean(frame, features=FEATURES):
     frame = frame.rename(columns=lambda name: str(name).strip())
     if frame.columns.has_duplicates:
         raise ValueError("Duplicate columns after trimming whitespace")
-    missing = set(FEATURES) - set(frame)
+    missing = set(features) - set(frame)
     if missing:
         raise ValueError("Missing columns: " + ", ".join(sorted(missing)))
-    values = frame[FEATURES].apply(pd.to_numeric, errors="coerce")
+    values = frame[features].apply(pd.to_numeric, errors="coerce")
+    for name in ("Init_Win_bytes_forward", "Init_Win_bytes_backward"):
+        if name in values:
+            # CICFlowMeter uses -1 for unavailable windows. Preserve it as a distinct category.
+            values[name] = values[name].replace(-1, 65536)
     valid = np.isfinite(values).all(axis=1) & (values >= 0).all(axis=1) & (values < 1e18).all(axis=1)
     return values.loc[valid]
 
@@ -65,6 +91,44 @@ def load_generation(modified_ns, size):
 def active_model():
     stat = MODEL.stat()
     return load_generation(stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=1)
+def load_extended(modified_ns, size):
+    return joblib.load(EXTENDED_MODEL)
+
+
+def upload_model(columns):
+    baseline = active_model()
+    if not set(EXTENDED).issubset(columns) or not EXTENDED_MODEL.is_file():
+        return baseline
+    stat = EXTENDED_MODEL.stat()
+    forest, median, report = load_extended(stat.st_mtime_ns, stat.st_size)
+    if report["baseline_generation"] != baseline[3]["generation"]:
+        return baseline
+    return forest, baseline[1], median, report
+
+
+def upload_values(frame, features):
+    values = clean(frame, features)
+    packets = values["Total Fwd Packets"] + values["Total Backward Packets"]
+    whole = values[FEATURES[:7]].mod(1).eq(0).all(axis=1)
+    timing = np.isclose(values["Flow IAT Mean"] * (packets - 1),
+                        values["Flow Duration"], rtol=.02, atol=1)
+    return values.loc[whole & (packets > 0) & timing]
+
+
+def input_columns(fields):
+    columns = {}
+    for field in fields:
+        name = field.strip()
+        columns[field] = CSV_ALIASES.get(name, name)
+    if len(set(columns.values())) != len(fields):
+        raise ValueError("Duplicate CSV fields or JSON keys after matching CICFlowMeter headers")
+    missing = set(FEATURES) - set(columns.values())
+    if missing:
+        raise ValueError("Missing columns: " + ", ".join(sorted(missing)))
+    return columns
 
 
 def validate_wednesday(path, friday, forest, isolation, comparator=None):
@@ -209,18 +273,22 @@ def score_contributions(forest, values, classes):
     return baseline / len(forest.estimators_), contributions / len(forest.estimators_)
 
 
-def analyze(frame, bundle=None, snapshot=None):
+def analyze(frame, bundle=None, snapshot=None, *, example_limit=30, row_offset=0, allow_empty=False):
     bundle = active_model() if bundle is None else bundle
-    values = clean(frame.reset_index(drop=True))
-    if values.empty or len(frame) > 50000:
-        raise ValueError("Supply 1–50,000 rows with valid numeric flow features.")
+    features = list(bundle[0].feature_names_in_)
+    values = upload_values(frame.reset_index(drop=True), features)
+    if len(frame) > 50000 or (values.empty and not allow_empty):
+        raise ValueError("Supply valid CIC flows with whole packet and byte counts. Check duration and mean inter-arrival time in microseconds.")
+    generation = bundle[3]["generation"] if len(bundle) > 3 else "legacy"
+    if values.empty:
+        return dict(generation=generation, rows=0, skipped=len(frame), flagged=0, counts={}, anomalies=0, examples=[])
     forest, isolation, reference = bundle[:3]
     probabilities = forest.predict_proba(values)
     labels = forest.classes_[probabilities.argmax(axis=1)]
-    unusual = isolation.predict(values) == -1
+    unusual = isolation.predict(values[FEATURES]) == -1
     flagged = np.flatnonzero((labels != "BENIGN") | unusual)
     examples = []
-    selected = flagged[:30]
+    selected = flagged[:example_limit]
     if selected.size:
         base, contributions = score_contributions(forest, values.iloc[selected],
                                                   probabilities[selected].argmax(axis=1))
@@ -231,20 +299,61 @@ def analyze(frame, bundle=None, snapshot=None):
                     for name in delta.nlargest(3).index]
         effects = contributions[position]
         strongest = np.argsort(-np.abs(effects))[:3]
-        reasons = [f"{FEATURES[i]} {effects[i] * 100:+.1f} pp" for i in strongest
+        reasons = [f"{features[i]} {effects[i] * 100:+.1f} pp" for i in strongest
                    if abs(effects[i]) >= 0.0005]
         if reasons and labels[index] != "BENIGN":
             evidence.insert(0, f"{labels[index]} score drivers (percentage points): " + ", ".join(reasons))
         examples.append(dict(baseline_score=float(base[position]),
-                             contributions=dict(zip(FEATURES, effects.tolist())),
-                             row=int(row.name)+1, label=str(labels[index]),
+                             contributions=dict(zip(features, effects.tolist())),
+                             row=row_offset+int(row.name)+1, label=str(labels[index]),
                              score=float(probabilities[index].max()), unusual=bool(unusual[index]),
                              evidence=evidence))
     if snapshot is not None:
-        snapshot.predictions(frame, values, labels, unusual, probabilities.max(axis=1), examples)
-    return dict(generation=bundle[3]["generation"] if len(bundle)>3 else "legacy", rows=len(values), skipped=len(frame)-len(values), flagged=len(flagged),
+        snapshot.predictions(frame, values, labels, unusual, probabilities.max(axis=1), examples, row_offset)
+    return dict(generation=generation, feature_count=len(features), rows=len(values), skipped=len(frame)-len(values), flagged=len(flagged),
                 counts=pd.Series(labels).value_counts().to_dict(), anomalies=int(unusual.sum()),
                 examples=examples)
+
+
+def analyze_csv(source, fields, snapshot):
+    from collections import Counter
+    from upload_replay import ENDPOINTS
+
+    columns = input_columns(fields)
+    bundle = upload_model(columns.values())
+    features = list(bundle[0].feature_names_in_)
+    selected = [field for field, name in columns.items() if name in (*features, *ENDPOINTS)]
+
+    def batches():
+        source.seek(0)
+        with pd.read_csv(source, header=0, names=fields, usecols=selected, dtype=str,
+                         encoding="utf-8-sig", chunksize=CSV_BATCH, index_col=False) as reader:
+            for frame in reader:
+                yield frame.rename(columns=columns)
+
+    # Count valid rows first so replay frames keep their boundaries across inference batches.
+    rows = valid = 0
+    for frame in batches():
+        rows += len(frame)
+        if rows > CSV_ROW_LIMIT:
+            raise ValueError(f"CIC CSV limit is {CSV_ROW_LIMIT:,} rows")
+        valid += len(upload_values(frame, features))
+    if not valid:
+        raise ValueError("No valid CIC flows. Check whole packet and byte counts, duration and mean inter-arrival time in microseconds.")
+    snapshot.prepare_predictions(valid)
+    counts = Counter()
+    examples = []
+    offset = flagged = anomalies = 0
+    for frame in batches():
+        result = analyze(frame, bundle, snapshot, example_limit=30-len(examples),
+                         row_offset=offset, allow_empty=True)
+        offset += len(frame)
+        counts.update(result["counts"])
+        examples.extend(result["examples"])
+        flagged += result["flagged"]
+        anomalies += result["anomalies"]
+    return dict(generation=result["generation"], feature_count=len(features), rows=valid, skipped=rows-valid, flagged=flagged,
+                counts=dict(counts), anomalies=anomalies, examples=examples)
 
 
 def dataset_ticks(bundle, seed):

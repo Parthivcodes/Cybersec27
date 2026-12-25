@@ -51,6 +51,29 @@ class UploadedReplayTests(unittest.TestCase):
         self.assertEqual(upload["scenario"], "Passive PCAP")
         self.assertEqual(len(ticks), 2)
 
+    def test_saved_report_has_specific_error(self):
+        with self.assertRaises(HTTPError) as error:
+            self.upload(b'{"rows": 17, "counts": {"BENIGN": 17}, "examples": []}')
+        self.assertEqual(error.exception.code, 400)
+        self.assertIn("saved investigation report", json.load(error.exception)["error"])
+        with urlopen(self.base + "history") as response:
+            self.assertEqual(json.load(response), [])
+
+    @unittest.skipUnless((Path(__file__).resolve().parents[1]/"data/extended.joblib").exists(), "Train extended first")
+    def test_extended_upload_ignores_label_and_checks_timing(self):
+        from analysis_engine import EXTENDED, CSV_ALIASES
+        reverse = {long: short for short, long in CSV_ALIASES.items()}
+        flow = {reverse.get(field, field): 0 for field in EXTENDED}
+        flow.update({"Tot Fwd Pkts": 2, "Flow IAT Mean": 50, "Flow Duration": 50, "Label": "Bot"})
+        result = self.upload(json.dumps([flow]).encode())
+        self.assertEqual(result["feature_count"], 23)
+        flow["Label"] = "BENIGN"
+        self.assertEqual(self.upload(json.dumps([flow]).encode())["counts"], result["counts"])
+        flow["Flow Duration"] = 50000
+        with self.assertRaises(HTTPError) as error:
+            self.upload(json.dumps([flow]).encode())
+        self.assertIn("microseconds", json.load(error.exception)["error"])
+
     def test_sources_filters_persistence_and_expiry(self):
         data = sample()
         original = self.upload(json.dumps(data).encode())
@@ -93,3 +116,32 @@ class UploadedReplayTests(unittest.TestCase):
         b = self.upload(frame.iloc[:15].to_csv(index=False).encode(), "text/csv")
         ticks, summary = self.play(b["run_id"])
         self.assertEqual(sum(n for t in ticks for _, _, n in t["links"]), 15)
+
+    @unittest.skipUnless((Path(__file__).resolve().parents[1]/"data/model.joblib").exists(), "Train CIC first")
+    def test_2018_csv_aliases_and_batches(self):
+        from analysis_engine import active_model, CSV_ALIASES, FEATURES
+        frame = active_model()[4].loc[lambda data: data["Label"] == "DDoS", FEATURES].iloc[:6]
+        frame["Source IP"], frame["Destination IP"] = "test-source", "test-target"
+        baseline = self.upload(frame.to_csv(index=False).encode(), "text/csv")
+
+        renamed = frame.rename(columns={name: alias for alias, name in CSV_ALIASES.items()})
+        lines = renamed.to_csv(index=False).splitlines()
+        payload = "\n".join([*lines[:4], lines[0], *lines[4:]]).encode()
+        with patch("analysis_engine.CSV_BATCH", 3):
+            result = self.upload(payload, "text/csv")
+        self.assertEqual((result["rows"], result["skipped"]), (6, 1))
+        self.assertEqual(result["counts"], baseline["counts"])
+        self.assertEqual(result["flagged"], baseline["flagged"])
+        self.assertEqual([e["row"] for e in result["examples"]], [1, 2, 3, 5, 6, 7])
+        ticks, summary = self.play(result["run_id"])
+        self.assertEqual([t["first"] for t in ticks], [1, 2, 3, 5, 6, 7])
+        self.assertEqual(sum(n for t in ticks for _, _, n in t["links"]), 6)
+        self.assertEqual(summary["alert_count"], result["flagged"])
+
+        with patch("analysis_engine.CSV_ROW_LIMIT", 6), self.assertRaises(HTTPError) as error:
+            self.upload(payload, "text/csv")
+        self.assertIn("limit is 6 rows", json.load(error.exception)["error"])
+        duplicate = renamed.assign(**{FEATURES[1]: 1})
+        with self.assertRaises(HTTPError) as error:
+            self.upload(duplicate.to_csv(index=False).encode(), "text/csv")
+        self.assertIn("Duplicate CSV fields", json.load(error.exception)["error"])

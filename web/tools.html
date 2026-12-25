@@ -18,18 +18,23 @@
         </div>
         <button hidden class="pill" id="print">Print / save PDF</button>
       </div>
-      <form hidden id="upload" class="panel">
+      <form hidden id="upload" class="panel" data-csv-mb="400" data-other-mb="32">
         <label id="drop"
           ><i data-icon="upload"></i><strong>Drop your flow file here</strong>
-          <span>CSV, JSON or PCAP · Up to 50,000 flows and 32 MB</span><em>Browse files</em
+          <span>CIC CSV up to 400 MB · JSON and PCAP up to 32 MB</span><em>Browse files</em
           ><input required type="file" accept=".csv,.json,.pcap,.cap"
         /></label>
         <div>
           <small>Input schema &nbsp; / &nbsp; 08 fields</small>
           <h2>Required CIC flow fields</h2>
           <p>
-            Keep duration and inter-arrival time in microseconds. Use a JSON array of objects or a CSV with
-            headers. Classic Ethernet or raw IP PCAP files use passive packet metadata detectors (50,000 packets maximum).
+            Use a CSV with headers or a JSON array of flow records. CIC-IDS2018 abbreviated CSV headers are supported.
+            Use whole microseconds for duration and microseconds for inter-arrival times. Include timing statistics,
+            packet minima, TCP flags, header lengths and initial windows for 23-feature analysis.
+          </p>
+          <p>
+            CIC CSV supports up to 1,250,000 records. JSON, passive metadata CSV and classic PCAP support up to
+            50,000 records or packets and 32 MB. Large CSV analysis can take several minutes.
           </p>
           <div id="fields"></div>
           <p>For all six detectors, use time-ordered metadata instead.
