@@ -14,11 +14,12 @@ What can a security analyst learn from a one-way copy of network traffic? Sentin
 
 ## Start locally
 
-The replay uses Python 3.10+ and the included browser bundles. No dataset, npm install or cloud account is needed for the replay.
+For judging, clone the submission branch below using Python 3.12. Both trained models and the browser bundles are included. Analyze file needs the Python dependencies only. Simulation works with the Python standard library.
 
 ```sh
 git clone --branch integration/cic-ui https://github.com/Parthivcodes/Cybersec27.git
 cd Cybersec27
+python -m pip install -r requirements.txt
 python app.py
 ```
 
@@ -101,7 +102,7 @@ See [the upload reliability comparison](RELIABILITY.md) for paired confusion cou
 
 Uploads with all 23 fields in [the extended evaluation](extended_evaluation.json) use a separate local classifier trained on both years. Otherwise the original eight-feature classifier is used, with its limitations shown in the report. The same fallback applies if the extended artifact is unavailable or its baseline generation differs. The baseline Isolation Forest still uses eight features. Uploads require whole packet counts and byte lengths. Duration uses whole microseconds. Mean flow inter-arrival time times the number of packet gaps must match duration within 2% plus one microsecond. Inspect the skipped count. A consistently wrong time scale can pass this check.
 
-To reproduce the optional extended fit with the current baseline and local 2017 captures, run `python train_extended.py "C:/Users/parth/Downloads"`. The input folder must contain IDS2018-Friday-full.csv, March-Bot-grouped.csv and SentinelFlow-Friday-2018-grouped.csv. The last file is used only for a whole-file comparison. Training writes data/extended.joblib and extended_evaluation.json. Both trained model files are local and Git-ignored. Restart the server after training.
+To reproduce the optional extended fit with the current baseline and local 2017 captures, run `python train_extended.py path/to/2018-folder`. The input folder must contain IDS2018-Friday-full.csv, March-Bot-grouped.csv and SentinelFlow-Friday-2018-grouped.csv. The last file is used only for a whole-file comparison. Training writes data/extended.joblib and extended_evaluation.json. Restart the server after training.
 
 SentinelFlow has two distinct evaluation paths.
 
@@ -115,29 +116,29 @@ The Friday evaluation has four represented classes. The fifth training label, Do
 [![Model results with accuracy, macro metrics, confusion matrix and benchmark](docs/ui/model.jpg)](evaluation.json)
 
 <details>
-<summary><b>Set up optional file analysis with Python 3.12</b></summary>
+<summary><b>Analyze files and optionally reproduce training</b></summary>
 
 ![File upload and the eight required numeric flow fields](docs/ui/analyze.jpg)
 
 
-Run from the project directory with Python 3.12. Keep the generated data directory local.
+For a quick check, open Analyze file after startup. Use the eight numeric fields shown on screen for the baseline or all 23 fields listed in extended_evaluation.json for the extended classifier. The results identify the selected classifier. The baseline bundle also includes the 960-row Friday replay sample.
 
-    python -m pip install -r requirements.txt
+Only for retraining, run the following in a separate checkout. This overwrites the baseline and changes its generation. Rebuild the extended model afterward to restore the matching pair.
+
     python download.py
     python analysis_engine.py
-    python app.py --open
 
 The downloader retrieves three Friday CSVs plus Monday and Wednesday CSVs (about 615 MB total, Python 3.12 recommended, SHA-256 checked) from a pinned [community mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/tree/4e9edfa727f800b6f595bc2ee7420527156562b2). Source credit goes to [CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization, ICISSP 2018.
 
 Choose Analyze file. Supply a CSV or JSON array of objects with the eight numeric CICFlowMeter fields shown on screen. CIC CSV accepts abbreviated IDS2018 headers and supports up to 400 MB and 1,250,000 records. JSON, passive metadata CSV and classic PCAP remain limited to 32 MB and 50,000 records or packets. Keep original units including microseconds for duration and inter-arrival time. Labels are ignored at inference. Invalid numeric rows are skipped and reported. Use the original flow file for analysis. Saved report JSON is an export from Investigations.
 
-Large CSV uploads use temporary disk space for the file and classify it in batches. Keep the tab open until the report is saved. Allow up to the size of the upload in free temporary disk space per analysis. Only load locally trained model files.
+Large CSV uploads use temporary disk space for the file and classify it in batches. Keep the tab open until the report is saved. Allow up to the size of the upload in free temporary disk space per analysis. Use joblib files only from a trusted checkout.
 
 The offline analyzer uses a 64-tree Random Forest with balanced class weights for BENIGN, Bot, DDoS, DoS and PortScan. Isolation Forest estimates unusual behavior against benign training rows at 2% contamination. Outliers can be benign. The six live scenario detectors use the separate streaming models described above.
 
 Friday preprocessing removes repeated feature vectors and conflicting labels, samples up to 25,000 flows per class, and holds out 25% by stratified random split with seed 27. Related sessions may span both splits. The expanded classifier adds Wednesday examples described below. The performance page reports classifier metrics and the benign outlier rate separately.
 
-Training replaces the local model and regenerates evaluation.json. Keep trusted model artifacts, investigation data and uploads local. Use this prototype on localhost for a single user.
+Training replaces the local model and regenerates evaluation.json. Keep investigation data and uploads local. Use this prototype on localhost for a single user.
 
 </details>
 
@@ -183,7 +184,7 @@ Blind detection selects a hidden scenario and seed and reveals the scenario afte
 
 ### Backend integration
 
-GET /api/model returns readiness and the active training generation. GET /api/performance returns the exported evaluation including the Monday background check. A fresh clone needs the training step to enable inference.
+GET /api/model returns readiness and the active training generations. Check for ready=true and a nonempty extended generation. GET /api/performance returns the baseline evaluation including the Monday background check.
 
 GET /api/replay?scenario=cic2017&seed=123&speed=4 runs the trained models on 960 held-out Friday records, balanced across four labels and shuffled. Each tick represents 30 flows at a synthetic cadence. The CSV lacks device identity and original timestamps, so these ticks have empty links. Outlier-only alerts have null classifier confidence. The completion event gives correct predictions, total rows, total alert count and the first 30 alerts. This replay is a demonstration subset of the existing holdout.
 

@@ -14,4 +14,4 @@ For a quick full run, record the normal replay for a few seconds before stopping
 
 ## Optional demonstration of file analysis
 
-After completing the dataset setup, choose Blind detection and start a 4× replay. Show the revealed scenario alongside the alert evidence. Then open Analyze file and submit a small compatible CSV. Explain that this separate classifier learned four labels from the Friday captures. Expand a flagged row, show the normal medians, then open Investigations to revisit the run. Finish on Model results and mention that the test records came from the same captures as the training data.
+With the Python dependencies installed, choose Blind detection and start a 4× replay. Show the revealed scenario alongside the alert evidence. Then open Analyze file and submit a compatible CSV. Point out which bundled classifier ran and its five supported labels. Expand a flagged row, show the normal medians, then open Investigations to revisit the run. Finish on Model results and explain that the baseline test records came from the same captures as the training data.

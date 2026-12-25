@@ -2,7 +2,9 @@ __pycache__/
 *.py[cod]
 .venv/
 .env
-data/
+data/*
 *.sqlite*
 *.joblib
+!data/model.joblib
+!data/extended.joblib
 node_modules/
